@@ -1,0 +1,22 @@
+{
+  "package_id": "kr.bsm.g2slides",
+  "edition": "202601",
+  "name": "G2 Lecture Slides",
+  "version": "0.1.0",
+  "min_app_version": "0.1.0",
+  "min_sdk_version": "0.0.9",
+  "tagline": "Lecture notes and slide control on G2",
+  "description": "Shows speaker notes on G2 and advances Google Slides on the PC",
+  "author": "BSM",
+  "entrypoint": "index.html",
+  "supported_languages": [
+    "en"
+  ],
+  "permissions": [
+    {
+      "name": "network",
+      "desc": "Connects to the lecturer's PC on the local Wi-Fi to load notes and advance slides.",
+      "whitelist": ["http://172.30.1.72:5174"]
+    }
+  ]
+}

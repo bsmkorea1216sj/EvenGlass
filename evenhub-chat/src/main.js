@@ -13,9 +13,9 @@ async function flush(){
 function submit(s){desired=Array.from(s).slice(-240).join('')||'G2 READY';}
 input.addEventListener('input',()=>submit(input.value));
 const samples=['G2 English display test','안녕하세요. G2 한글 출력 시험입니다.','안경 버튼 없이 자동으로 갱신합니다.'];
-document.querySelector('#demo').onclick=()=>{clearInterval(timer);let i=0;submit(samples[i++]);timer=setInterval(()=>submit(samples[i++%samples.length]),3000);};
+document.querySelector('#demo').onclick=()=>{clearInterval(timer);let i=0;submit(samples[i++]);timer=setInterval(()=>submit(samples[i++%samples.length]),500);};
 document.querySelector('#stop').onclick=()=>{clearInterval(timer);timer=null;};
-setInterval(flush,1000);
+setInterval(flush,500);
 const watchdog=setTimeout(()=>{status.textContent='브리지 응답 대기 중 — Even 앱 내부에서 실행했는지 확인';},12000);
 try{
  bridge=await waitForEvenAppBridge();clearTimeout(watchdog);
@@ -24,3 +24,7 @@ try{
  if(result!==0)throw new Error('초기 화면 생성 오류 코드 '+result);
  ready=true;status.textContent='초기 화면 SDK 성공 — G2 READY 표시 확인';
 }catch(e){clearTimeout(watchdog);status.textContent=String(e)+' — Even 앱에서 다시 실행하세요.';}
+
+const provider=document.querySelector('#provider'), mode=document.querySelector('#mode'), prompt=document.querySelector('#prompt'), feedback=document.querySelector('#feedback');
+provider.addEventListener('change',()=>{document.querySelector('#open').href=provider.value==='Claude'?'https://claude.ai/':'https://chatgpt.com/';});
+document.querySelector('#copy').onclick=async()=>{if(!prompt.value.trim()){feedback.textContent='질문 또는 개발 지시를 입력하세요.';return;}try{await navigator.clipboard.writeText('['+mode.value+'] '+prompt.value);feedback.textContent='복사 완료 — 선택한 AI에 붙여넣으세요.';}catch(e){feedback.textContent='복사 권한 없음 — 직접 선택하여 복사하세요.';}};

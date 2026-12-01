@@ -1,0 +1,16 @@
+{
+  "package_id": "kr.bsm.g2chat",
+  "edition": "202601",
+  "name": "G2 Chat Display",
+  "version": "0.1.0",
+  "min_app_version": "0.1.0",
+  "min_sdk_version": "0.0.9",
+  "tagline": "Korean text display test",
+  "description": "Local G2 text rendering test",
+  "author": "BSM",
+  "entrypoint": "index.html",
+  "supported_languages": [
+    "en"
+  ],
+  "permissions": []
+}

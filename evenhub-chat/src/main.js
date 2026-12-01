@@ -1,0 +1,26 @@
+import {waitForEvenAppBridge,TextContainerProperty,CreateStartUpPageContainer,TextContainerUpgrade} from '@evenrealities/even_hub_sdk';
+const status=document.querySelector('#status'), input=document.querySelector('#input');
+let bridge, ready=false, busy=false, desired='G2 READY', sent='G2 READY', timer=null;
+async function flush(){
+ if(!ready||busy||desired===sent)return;
+ busy=true; const snapshot=desired;
+ try {
+  const ok=await bridge.textContainerUpgrade(new TextContainerUpgrade({containerID:1,containerName:'main',content:snapshot}));
+  if(ok){sent=snapshot;status.textContent='SDK 갱신 성공 — 안경에서 확인';}else status.textContent='SDK 갱신 실패 — 연결 상태 확인';
+ }catch(e){status.textContent='전송 오류: '+String(e);}
+ finally{busy=false;}
+}
+function submit(s){desired=Array.from(s).slice(-240).join('')||'G2 READY';}
+input.addEventListener('input',()=>submit(input.value));
+const samples=['G2 English display test','안녕하세요. G2 한글 출력 시험입니다.','안경 버튼 없이 자동으로 갱신합니다.'];
+document.querySelector('#demo').onclick=()=>{clearInterval(timer);let i=0;submit(samples[i++]);timer=setInterval(()=>submit(samples[i++%samples.length]),3000);};
+document.querySelector('#stop').onclick=()=>{clearInterval(timer);timer=null;};
+setInterval(flush,1000);
+const watchdog=setTimeout(()=>{status.textContent='브리지 응답 대기 중 — Even 앱 내부에서 실행했는지 확인';},12000);
+try{
+ bridge=await waitForEvenAppBridge();clearTimeout(watchdog);
+ status.textContent='브리지 연결 완료, 초기 화면 생성 중';
+ const result=await bridge.createStartUpPageContainer(new CreateStartUpPageContainer({containerTotalNum:1,textObject:[new TextContainerProperty({xPosition:0,yPosition:0,width:576,height:288,borderWidth:0,borderColor:5,paddingLength:4,containerID:1,containerName:'main',content:'G2 READY',isEventCapture:1})]}));
+ if(result!==0)throw new Error('초기 화면 생성 오류 코드 '+result);
+ ready=true;status.textContent='초기 화면 SDK 성공 — G2 READY 표시 확인';
+}catch(e){clearTimeout(watchdog);status.textContent=String(e)+' — Even 앱에서 다시 실행하세요.';}

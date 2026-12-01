@@ -1,0 +1,2 @@
+# G2 native controls prototype
+Swipe moves menu selection, single tap selects provider or mode, or views manually pasted response. Single tap returns from response to menu. Double tap and lifecycle exit are left to host. No AI request, voice recording, automatic app switching, or development execution is performed by a glasses gesture. No extra Android app needed for this menu test. Verify real-device focus, event codes, response rendering, and QR launch before release. SDK reference: https://github.com/even-realities/evenhub-templates . Build and hardware not verified.

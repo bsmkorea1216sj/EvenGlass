@@ -18,10 +18,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm install
+      - run: npm ci
+      - run: npm test
       - run: npm run pack
       - uses: actions/upload-artifact@v4
         with:
           name: G2Chat-ehpk
-          path: evenhub-chat/G2Chat.ehpk
+          path: |
+            evenhub-chat/G2Chat.ehpk
+            evenhub-chat/public/icon.png
           if-no-files-found: error

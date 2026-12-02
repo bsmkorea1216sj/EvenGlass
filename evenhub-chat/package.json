@@ -1,18 +1,19 @@
 {
   "name": "g2-chat-display",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "vite build",
-    "pack": "npm run build && evenhub pack app.json dist -o G2Chat.ehpk"
+    "test": "node --test",
+    "pack": "npm run build && evenhub pack app.json dist --sdk-ver 0.0.16 -o G2Chat.ehpk"
   },
   "dependencies": {
-    "@evenrealities/even_hub_sdk": "latest"
+    "@evenrealities/even_hub_sdk": "0.0.16"
   },
   "devDependencies": {
-    "@evenrealities/evenhub-cli": "latest",
+    "@evenrealities/evenhub-cli": "0.2.0",
     "vite": "^6.0.0"
   }
 }

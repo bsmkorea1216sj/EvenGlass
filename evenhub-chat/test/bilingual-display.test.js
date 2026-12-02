@@ -16,6 +16,16 @@ test('rejects unsupported personal claims', () => {
   assert.equal(validateGroundedReplies({ replies:[{english:'I published a paper.',evidence:['X']},{english:'I am a professor.',evidence:['Y']}], evidence:[{id:'X'}] }), false);
 });
 
+test('long inputs retain both replies inside the G2 display limit', () => {
+  const sample = '🙂'.repeat(100);
+  const panel = formatBilingualG2({
+    english: sample, korean: sample,
+    replies: [{english: sample}, {english: sample}]
+  });
+  assert.ok(Array.from(panel).length <= 240);
+  assert.equal(panel.split('\n').at(-1), '2 ' + '🙂'.repeat(47) + '…');
+});
+
 test('accepts replies with verified evidence ids', () => {
   assert.equal(validateGroundedReplies({ replies:[{english:'A',evidence:['F1']},{english:'B',evidence:['F1']}], evidence:[{id:'F1'}] }), true);
 });

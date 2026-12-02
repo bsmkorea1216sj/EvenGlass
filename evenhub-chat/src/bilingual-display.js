@@ -1,10 +1,9 @@
 // G2 display formatter: no personal data, keys or API calls in this module.
-const MAX_LINE = 64;
-const MAX_CHARS = 240;
+const MAX_LINE = 48;
 const clean = value => String(value ?? '').replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim();
 const clip = (value, n = MAX_LINE) => {
-  const text = clean(value);
-  return text.length > n ? text.slice(0, n - 1) + '…' : text;
+  const characters = Array.from(clean(value));
+  return characters.length > n ? characters.slice(0, n - 1).join('') + '…' : characters.join('');
 };
 
 /**
@@ -17,11 +16,11 @@ export function formatBilingualG2({ english = '', korean = '', replies = [], sou
   const lines = [
     'EN ' + clip(english),
     'KO ' + clip(korean),
-    source === 'personal' ? '근거: 개인자료 확인' : '근거: 개인자료 미확인',
+    source === 'personal' ? '근거: 개인자료 확인' : '근거: 확인되지 않음',
     '1 ' + clip(candidates[0]?.english ?? candidates[0]?.text ?? ''),
     '2 ' + clip(candidates[1]?.english ?? candidates[1]?.text ?? '')
   ];
-  return Array.from(lines.join('\n')).slice(0, MAX_CHARS).join('');
+  return lines.join('\n');
 }
 
 export function validateGroundedReplies({ replies = [], evidence = [] } = {}) {

@@ -3,3 +3,6 @@ build/
 local.properties
 *.apk
 *.jar
+evenhub-chat/node_modules/
+evenhub-chat/dist/
+evenhub-chat/*.ehpk

@@ -26,13 +26,20 @@ small,.muted{color:#666}
 <small>G2 조작: 탭 다음 장 · 더블탭 이전 장 · 위/아래 스크롤 노트 넘김 · 길게 누르기 타이머</small>
 
 <h2>강의 자료 불러오기</h2>
+<p class="muted" id="deckinfo"></p>
+<label>Google 드라이브 링크<input type="url" id="glink" placeholder="https://docs.google.com/presentation/d/..."></label>
+<button id="gload">링크로 불러오기</button>
+<details open><summary>G 드라이브에서 고르기 (노트북에 동기화된 파일)</summary>
+<div class="row"><input type="text" id="dq" placeholder="검색: 예) CD14 데이터레이크"><button id="dsearch" style="flex:0 0 90px">검색</button></div>
+<select id="dlist" size="7"></select>
+<div class="row"><button id="dload">선택한 파일 불러오기</button><button id="drefresh" style="flex:0 0 110px">목록 새로고침</button></div>
+</details>
+<details><summary>기타: pptx 직접 올리기 / 노트 직접 입력</summary>
 <label>pptx 파일 (발표자 노트 자동 추출)<input type="file" id="pptx" accept=".pptx"></label>
-<details><summary>노트 직접 입력</summary>
 <input type="text" id="dtitle" placeholder="강의 제목">
 <textarea id="dtext" placeholder="첫 줄 = 슬라이드 제목, 다음 줄부터 노트&#10;장 사이는 --- 한 줄로 구분"></textarea>
 <button id="dapply">입력한 노트 적용</button></details>
-<label>Google 슬라이드 링크<input type="url" id="link" placeholder="https://docs.google.com/presentation/d/..."></label>
-<a id="present" href="#" target="_blank" rel="noopener">PC에서 발표 화면 열기</a>
+<button id="openPc" class="big" style="width:100%">PC에서 발표 자료 열기</button>
 
 <h2>현재 장 노트 수정</h2>
 <input type="text" id="etitle"><textarea id="enotes"></textarea><button id="esave">이 장 저장</button>

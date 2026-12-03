@@ -50,8 +50,7 @@ function render(){
  if(jump.options.length!==n||jump.dataset.title!==st.title){jump.innerHTML=st.slides.map((x,i)=>`<option value="${i}">${i+1}. ${x.title.replace(/[<&]/g,c=>c==='<'?'&lt;':'&amp;')}</option>`).join('');jump.dataset.title=st.title;}
  jump.value=st.index;
  if(editingIndex!==st.index&&document.activeElement!==$('#enotes')&&document.activeElement!==$('#etitle')){$('#etitle').value=s.title;$('#enotes').value=s.notes;editingIndex=st.index;}
- if(document.activeElement!==$('#link'))$('#link').value=st.link||'';
- $('#present').href=st.link||'#';
+ $('#deckinfo').textContent=`현재 자료: ${st.title} (${n}장)`;
  $('#keys').checked=st.sendKeys; if(document.activeElement!==$('#wtitle'))$('#wtitle').value=st.windowTitle;
 }
 async function poll(){try{st=await api('state');render();}catch(e){status.textContent='PC 서버 연결 끊김: '+e.message;}}
@@ -66,7 +65,24 @@ $('#sync').onclick=()=>go('next',false);
 $('#tToggle').onclick=()=>timerAct('toggle'); $('#tReset').onclick=()=>timerAct('reset');
 $('#keys').onchange=e=>api('settings',{sendKeys:e.target.checked});
 $('#wtitle').onchange=e=>api('settings',{windowTitle:e.target.value.trim()});
-$('#link').onchange=e=>api('settings',{link:e.target.value.trim()});
+// --- 링크 / G 드라이브에서 불러오기 ---
+const loaded=r=>{feedback.textContent=`불러오기 완료: ${r.title} ${r.count}장 (노트 있는 장 ${r.withNotes})`+(r.withNotes?'':' — 노트가 없어 슬라이드 본문을 안경에 표시합니다');editingIndex=-1;poll();};
+$('#gload').onclick=async()=>{const u=$('#glink').value.trim();if(!u)return;feedback.textContent='링크에서 내려받는 중…';try{loaded(await api('deck/link',{url:u}));}catch(e){feedback.textContent='불러오기 실패: '+e.message;}};
+let driveFiles=[];
+async function driveList(refresh){
+ feedback.textContent=refresh?'G 드라이브 목록 새로 읽는 중… (파일이 많으면 1분 정도 걸릴 수 있음)':'목록 읽는 중…';
+ try{
+  const r=await fetch(server+'/api/drive/list?q='+encodeURIComponent($('#dq').value)+(refresh?'&refresh=1':''),{cache:'no-store'}).then(x=>x.json());
+  driveFiles=r.files||[];
+  $('#dlist').innerHTML=driveFiles.map((f,i)=>`<option value="${i}">${f.name.replace(/[<&]/g,c=>c==='<'?'&lt;':'&amp;')}</option>`).join('');
+  feedback.textContent=`${r.root} 에서 pptx ${r.total}개 중 ${driveFiles.length}개 표시`;
+ }catch(e){feedback.textContent='목록 오류: '+e.message;}
+}
+$('#dsearch').onclick=()=>driveList(false); $('#dq').onkeydown=e=>{if(e.key==='Enter')driveList(false);};
+$('#drefresh').onclick=()=>driveList(true);
+$('#dload').onclick=async()=>{const f=driveFiles[+$('#dlist').value];if(!f){feedback.textContent='목록에서 파일을 고르세요';return;}feedback.textContent=f.name+' 불러오는 중…';try{loaded(await api('deck/drivefile',{rel:f.rel}));}catch(e){feedback.textContent='불러오기 실패: '+e.message;}};
+$('#openPc').onclick=async()=>{try{const r=await api('open',{});feedback.textContent=r.result==='opened'?'PC에서 발표 자료를 열었습니다. 발표 모드(F5)로 전환하세요.':'이 PC에서는 지원하지 않습니다.';}catch(e){feedback.textContent='열기 실패: '+e.message;}};
+setTimeout(()=>driveList(false),800);
 $('#esave').onclick=async()=>{try{await api('deck/slide',{index:st.index,title:$('#etitle').value,notes:$('#enotes').value});feedback.textContent=`${st.index+1}장 노트 저장 완료`;editingIndex=-1;poll();}catch(e){feedback.textContent='저장 실패: '+e.message;}};
 $('#pptx').onchange=async e=>{const f=e.target.files[0];if(!f)return;feedback.textContent='pptx 분석 중…';try{const r=await api('deck/pptx?name='+encodeURIComponent(f.name),await f.arrayBuffer(),'application/octet-stream');feedback.textContent=`불러오기 완료: ${r.count}장 (노트 있는 장 ${r.withNotes})`;editingIndex=-1;poll();}catch(err){feedback.textContent='불러오기 실패: '+err.message;}};
 $('#dapply').onclick=async()=>{try{const r=await api('deck/text',{title:$('#dtitle').value.trim(),text:$('#dtext').value});feedback.textContent=`적용 완료: ${r.count}장`;editingIndex=-1;poll();}catch(e){feedback.textContent='적용 실패: '+e.message;}};

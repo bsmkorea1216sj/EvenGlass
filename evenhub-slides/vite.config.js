@@ -43,6 +43,53 @@ const timer={running:false,base:0,startedAt:0};
 const elapsed=()=>timer.base+(timer.running?Date.now()-timer.startedAt:0);
 const saveDeck=()=>{fs.mkdirSync(DATA,{recursive:true});fs.writeFileSync(DECK_FILE,JSON.stringify(deck,null,1));};
 
+// --- Google 드라이브 연동 ---
+// 1) 노트북에 동기화된 G 드라이브(Google Drive for desktop)에서 pptx 목록을 찾아 바로 불러오기
+// 2) 링크 공유된 파일은 링크만으로 내려받기
+const DRIVE_ROOT=process.env.G2_DRIVE_ROOT||'G:\\내 드라이브';
+let driveCache={at:0,list:[],busy:null};
+function scanDrive(force=false){
+ if(!force&&driveCache.list.length&&Date.now()-driveCache.at<5*60e3)return Promise.resolve(driveCache.list);
+ if(driveCache.busy)return driveCache.busy;
+ const out=[];
+ const walk=async(dir,depth)=>{
+  if(depth>8||out.length>=5000)return;
+  let ents;try{ents=await fs.promises.readdir(dir,{withFileTypes:true});}catch{return;}
+  for(const e of ents){
+   if(e.name.startsWith('.')||e.name==='node_modules')continue;
+   const p=path.join(dir,e.name);
+   if(e.isDirectory())await walk(p,depth+1);
+   else if(/\.pptx$/i.test(e.name)&&!e.name.startsWith('~$')){let m=0;try{m=(await fs.promises.stat(p)).mtimeMs;}catch{}out.push({name:e.name,rel:path.relative(DRIVE_ROOT,p),mtime:m});}
+  }
+ };
+ driveCache.busy=walk(DRIVE_ROOT,0).then(()=>{out.sort((a,b)=>b.mtime-a.mtime);driveCache={at:Date.now(),list:out,busy:null};return out;});
+ return driveCache.busy;
+}
+const insideRoot=p=>{const r=path.resolve(DRIVE_ROOT)+path.sep;return path.resolve(p).startsWith(r);};
+const driveId=u=>(/\/d\/([\w-]{20,})/.exec(u)||/[?&]id=([\w-]{20,})/.exec(u)||/^([\w-]{25,})$/.exec(u.trim())||[])[1];
+async function downloadPublic(id){
+ const urls=[`https://drive.google.com/uc?export=download&id=${id}`,`https://drive.usercontent.google.com/download?id=${id}&export=download&confirm=t`,`https://docs.google.com/presentation/d/${id}/export/pptx`];
+ for(const u of urls){
+  try{const r=await fetch(u,{redirect:'follow'});if(!r.ok)continue;const b=Buffer.from(await r.arrayBuffer());if(b[0]===0x50&&b[1]===0x4b)return b;}catch{}
+ }
+ return null;
+}
+function useDeck(buf,title,source,link){
+ const slides=parsePptx(buf);
+ if(!slides.length)throw new Error('슬라이드를 찾지 못했습니다');
+ deck={title:title.replace(/\.pptx$/i,''),link:link??deck.link,source,slides};index=0;saveDeck();
+ return {ok:true,count:slides.length,withNotes:slides.filter(s=>s.notes).length,title:deck.title};
+}
+// PC에서 발표 자료 열기: 로컬 파일은 기본 앱(PowerPoint), 링크는 기본 브라우저
+function openOnPc(){
+ const target=deck.source?.type==='file'?deck.source.path:(deck.link||'');
+ if(!target)throw new Error('열 자료가 없습니다');
+ if(process.platform!=='win32')return 'unsupported';
+ spawn('explorer.exe',[target],{detached:true,stdio:'ignore'}).unref();
+ return 'opened';
+}
+
+
 // Windows 키 전송: PowerShell 프로세스 하나를 유지하며 SendKeys
 let ps=null;
 function keyPress(keys){
@@ -59,6 +106,7 @@ const readBody=req=>new Promise((ok,fail)=>{const c=[];let n=0;req.on('data',d=>
 
 function api(){
  return {name:'g2-slides-api',configureServer(server){
+  scanDrive().catch(()=>{}); // 드라이브 목록 미리 읽기
   server.middlewares.use(async(req,res,next)=>{
    if(!req.url.startsWith('/api/'))return next();
    // 설치형(EHPK) 앱은 다른 출처에서 호출하므로 CORS 허용
@@ -68,8 +116,27 @@ function api(){
    try{
     const url=new URL(req.url,'http://x'), p=url.pathname;
     if(req.method==='GET'&&p==='/api/state')return send(200,state());
+    if(req.method==='GET'&&p==='/api/drive/list'){
+     const q=(url.searchParams.get('q')||'').toLowerCase().split(/\s+/).filter(Boolean);
+     const all=await scanDrive(url.searchParams.get('refresh')==='1');
+     const files=all.filter(f=>q.every(w=>f.rel.toLowerCase().includes(w))).slice(0,60);
+     return send(200,{root:DRIVE_ROOT,total:all.length,files});
+    }
     if(req.method!=='POST')return send(405,{error:'POST only'});
     const body=await readBody(req);
+    if(p==='/api/deck/drivefile'){
+     const j=JSON.parse(body.toString('utf8')||'{}'), full=path.join(DRIVE_ROOT,String(j.rel||''));
+     if(!insideRoot(full)||!/\.pptx$/i.test(full))throw new Error('잘못된 파일 경로');
+     return send(200,useDeck(await fs.promises.readFile(full),path.basename(full),{type:'file',path:full},''));
+    }
+    if(p==='/api/deck/link'){
+     const j=JSON.parse(body.toString('utf8')||'{}'), id=driveId(String(j.url||''));
+     if(!id)throw new Error('Google 드라이브/슬라이드 링크가 아닙니다');
+     const buf=await downloadPublic(id);
+     if(!buf)throw new Error('링크로 내려받지 못했습니다. 파일 공유를 "링크가 있는 모든 사용자(뷰어)"로 바꾸거나, 아래 "G 드라이브에서 고르기"를 쓰세요.');
+     return send(200,useDeck(buf,String(j.title||'강의'),{type:'link',id},`https://docs.google.com/presentation/d/${id}/edit`));
+    }
+    if(p==='/api/open'){return send(200,{ok:true,result:openOnPc()});}
     if(p==='/api/deck/pptx'){
      const slides=parsePptx(body);
      if(!slides.length)throw new Error('슬라이드를 찾지 못했습니다');

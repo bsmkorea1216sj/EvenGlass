@@ -105,6 +105,11 @@ A Samsung Galaxy app that translates Japanese seen through the camera into Korea
 - 0.4.0 source implementation; build and device verification pending.
 - 0.3.0 build succeeded (v0.3.0-build5). **Not yet tested on a real Galaxy device** (camera, OCR accuracy, translation quality, speed).
 
+## G2 lecture slides (evenhub-slides) — 2026-12-03
+- Branch `feat/evenhub-slides-drive-launcher`: pick lecture pptx from the synced Google Drive (`G:\내 드라이브`) on the phone, load by public Drive link, open the deck on the PC, Windows autostart, and portable launchers (`launchers/`) that self-install from the G drive on any laptop.
+- Fixed "EvenGlass project folder not found" on a second laptop (user folder `C:\Users\bsmko`); verified the server starts there (Vite ready on :5174).
+- Handoff for Codex: `docs/HANDOFF_CODEX_evenhub-slides.md`.
+
 ## Next steps
 0. Reply assistant: test on Galaxy (recognizer endpointing with 1.2 s, latency per stage), replace `pairs.jsonl`/`style.md` with real data, then add a multilingual on-device embedder for hybrid (keyword + vector) search, pre-search on partial results, streaming display, answer cache, and G2 SDK output.
 1. Test 0.4.0 on Galaxy: Gemini connection, live accuracy/latency, precision capture, gallery, and offline fallback.

@@ -1,0 +1,54 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>G2 강의 슬라이드</title>
+<style>
+body{font:16px system-ui;padding:16px;max-width:680px;margin:auto;background:#fff;color:#111}
+h1{font-size:20px;margin:0 0 4px}h2{font-size:16px;margin:20px 0 6px;border-top:1px solid #ddd;padding-top:12px}
+button,input,select,textarea{font:inherit;box-sizing:border-box;padding:10px;margin:4px 0}
+textarea{width:100%;height:140px}input[type=text],input[type=url],select{width:100%}
+.row{display:flex;gap:8px}.row>*{flex:1}
+.big{font-size:22px;padding:18px}
+#now{font-size:28px;font-weight:700}#ntitle{font-weight:600;margin:4px 0}
+#notes{white-space:pre-wrap;background:#f4f6f4;border-radius:8px;padding:10px;min-height:60px}
+#g2{white-space:pre;background:#000;color:#3f6;font:14px ui-monospace,monospace;padding:10px;border-radius:8px;overflow:auto}
+small,.muted{color:#666}
+</style></head><body>
+<h1>G2 강의 슬라이드</h1>
+<p id="status" class="muted">브리지 연결 대기</p>
+
+<div class="row"><span id="now">- / -</span><span id="timer" style="text-align:right;font-size:24px">00:00</span></div>
+<div id="ntitle"></div>
+<div class="row"><button id="prev" class="big">◀ 이전</button><button id="next" class="big">다음 ▶</button></div>
+<div class="row"><button id="tToggle">타이머 시작/정지</button><button id="tReset">타이머 초기화</button></div>
+<select id="jump"></select>
+<div id="notes"></div>
+
+<h2>안경 화면 미리보기</h2>
+<div id="g2"></div>
+<small>G2 조작: 탭 다음 장 · 더블탭 이전 장 · 위/아래 스크롤 노트 넘김 · 길게 누르기 타이머</small>
+
+<h2>강의 자료 불러오기</h2>
+<p class="muted" id="deckinfo"></p>
+<label>Google 드라이브 링크<input type="url" id="glink" placeholder="https://docs.google.com/presentation/d/..."></label>
+<button id="gload">링크로 불러오기</button>
+<details open><summary>G 드라이브에서 고르기 (노트북에 동기화된 파일)</summary>
+<div class="row"><input type="text" id="dq" placeholder="검색: 예) CD14 데이터레이크"><button id="dsearch" style="flex:0 0 90px">검색</button></div>
+<select id="dlist" size="7"></select>
+<div class="row"><button id="dload">선택한 파일 불러오기</button><button id="drefresh" style="flex:0 0 110px">목록 새로고침</button></div>
+</details>
+<details><summary>기타: pptx 직접 올리기 / 노트 직접 입력</summary>
+<label>pptx 파일 (발표자 노트 자동 추출)<input type="file" id="pptx" accept=".pptx"></label>
+<input type="text" id="dtitle" placeholder="강의 제목">
+<textarea id="dtext" placeholder="첫 줄 = 슬라이드 제목, 다음 줄부터 노트&#10;장 사이는 --- 한 줄로 구분"></textarea>
+<button id="dapply">입력한 노트 적용</button></details>
+<button id="openPc" class="big" style="width:100%">PC에서 발표 자료 열기</button>
+
+<h2>현재 장 노트 수정</h2>
+<input type="text" id="etitle"><textarea id="enotes"></textarea><button id="esave">이 장 저장</button>
+
+<h2>설정</h2>
+<label>PC 서버 주소 (PC에서 npm run dev 실행 중이어야 함)<input type="url" id="server" placeholder="http://172.30.1.72:5174"></label>
+<label><input type="checkbox" id="keys"> 장 이동 시 PC 발표 화면에 ←/→ 키 전송</label>
+<label>발표 창 제목(선택, 비우면 맨 앞 창으로 전송)<input type="text" id="wtitle" placeholder="예: Google Slides"></label>
+<button id="sync">PC 화면과 번호만 맞추기 (키 전송 없이 다음 장)</button>
+<div class="row"><label>줄당 글자 수<input type="number" id="lineChars" min="10" max="60"></label><label>노트 줄 수<input type="number" id="pageLines" min="2" max="12"></label></div>
+<p id="feedback" class="muted"></p>
+<script type="module" src="/src/main.js"></script></body></html>

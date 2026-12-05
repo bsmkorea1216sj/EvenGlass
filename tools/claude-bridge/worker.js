@@ -244,11 +244,12 @@ export default {
     const data = await r.json().catch(() => ({}));
     if (!r.ok) {
       const msg = data?.error?.message || ('Claude API error ' + r.status);
-      last.claudeError = r.status + ' ' + msg;
+      last.claudeError = r.status + ' ' + msg; console.log('claude error', r.status, msg);
       return oaError('Claude: ' + msg, r.status === 401 ? 401 : 502, 'upstream_error');
     }
     const text = (data.content || []).filter(b => b.type === 'text').map(b => b.text).join('').trim();
     await pw; await paceSet(env, text);
+    console.log(JSON.stringify({ q: P.h.messages[P.h.messages.length - 1].content.slice(0, 80), personal: P.personal, model: P.h.model, stop: data.stop_reason, len: text.length, preview: text.slice(0, 200) }));
     last.ok = true; last.replyPreview = text.slice(0, 120);
     if (P.key && text) { last.cache = 'stored'; try { await env.KB.put(P.key, text, { expirationTtl: 2592000 }); } catch {} }
     const id = 'chatcmpl-' + (data.id || Date.now());

@@ -18,7 +18,7 @@ let last = { note: 'no request yet' };
 
 // Numbered routing to laptop Claude Code sessions via Even Terminal ("1. ..." -> session [1]).
 // Needs ET_URL (Tailscale Funnel URL of the laptop) and ET_TOKEN (Even Terminal token).
-async function route(req, env) {
+async function route2(req, env) {
   if (req.method !== 'POST' || !env.ET_URL || !env.ET_TOKEN) return null;
   const h = req.headers.get('authorization') || '';
   const tok = (h.match(/^Bearer\s+(.+)$/i) || [])[1] || h;
@@ -43,18 +43,20 @@ async function route(req, env) {
     if (!r.ok) throw new Error('laptop ' + r.status);
     return ((await r.json()).sessions || []);
   };
-  const num = (s) => { const m = String(s.title || '').match(/^\s*\[(\d{1,2})\]/); return m ? +m[1] : null; };
+  const num = (s) => { const m = String(s.cwd || '').match(/[\\/](\d{1,2})$/); return m ? +m[1] : null; };
   try {
     if (/^(대화\s*)?(목록|리스트)|^list$/i.test(t)) {
-      const ss = (await list()).filter(s => num(s) !== null).sort((x, y) => num(x) - num(y));
-      return out(ss.length ? ss.map(s => String(s.title).slice(0, 40)).join('\n') : '번호 대화가 아직 없어요. "1. 할 일"처럼 말하면 1번 대화가 만들어집니다.');
+      const seen = new Map();
+      for (const s of await list()) { const k = num(s); if (k !== null && !seen.has(k)) seen.set(k, s); }
+      const ss = [...seen.entries()].sort((x, y) => x[0] - y[0]);
+      return out(ss.length ? ss.map(([k, s]) => k + '. ' + String(s.title || '').slice(0, 40)).join('\n') : '번호 대화가 아직 없어요. "1. 할 일"처럼 말하면 1번 대화가 만들어집니다.');
     }
     const m = t.match(/^\s*(\d{1,2})\s*(?:번)?\s*(?:대화)?\s*[.)\]:,]?\s+([\s\S]+)$/);
     if (!m) return null;
     const n = +m[1], msg = m[2].trim();
     const hit = (await list()).find(s => num(s) === n);
-    const body = { provider: 'claude', text: hit ? msg : '[' + n + '] ' + msg };
-    if (hit) body.sessionId = hit.id;
+    const body = { provider: 'claude', text: msg };
+    if (hit) body.sessionId = hit.id; else body.cwd = String(n);
     const pr = await fetch(base + '/prompt', { method: 'POST', headers: H, body: JSON.stringify(body) });
     if (!pr.ok) return out(n + '번 대화 전달 실패 (노트북 응답 ' + pr.status + ')');
     const sid = (await pr.json()).sessionId;
@@ -80,63 +82,9 @@ async function route(req, env) {
 }
 
 
-const cors = {
-  'access-control-allow-origin': '*',
-  'access-control-allow-headers': '*',
-  'access-control-allow-methods': 'GET,POST,OPTIONS',
-};
-
-function json(obj, status = 200) {
-  return new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json; charset=utf-8', ...cors } });
-}
-
-function oaError(message, status, type = 'invalid_request_error') {
-  return json({ error: { message, type, code: status } }, status);
-}
-
-function textOf(content) {
-  if (content == null) return '';
-  if (typeof content === 'string') return content;
-  if (Array.isArray(content)) return content.map(p => (typeof p === 'string' ? p : p.text ?? p.content ?? '')).join('\n');
-  if (typeof content === 'object') return content.text ?? JSON.stringify(content);
-  return String(content);
-}
-
-function tokenFrom(req, url) {
-  const h = req.headers.get('authorization') || '';
-  const m = h.match(/^Bearer\s+(.+)$/i);
-  return (m ? m[1] : h) || req.headers.get('x-api-key') || req.headers.get('api-key') || url.searchParams.get('token') || '';
-}
-
-function toAnthropic(body, env) {
-  const system = [];
-  const messages = [];
-  for (const m of body.messages || []) {
-    const role = m.role;
-    const text = textOf(m.content).trim();
-    if (!text) continue;
-    if (role === 'system' || role === 'developer') { system.push(text); continue; }
-    const r = role === 'assistant' ? 'assistant' : 'user';
-    const prev = messages[messages.length - 1];
-    if (prev && prev.role === r) prev.content += '\n\n' + text; else messages.push({ role: r, content: text });
-  }
-  if (!messages.length && body.prompt) messages.push({ role: 'user', content: textOf(body.prompt) });
-  if (messages.length && messages[0].role !== 'user') messages.unshift({ role: 'user', content: '(continue)' });
-  if (!system.length) system.push('You are answering through Even Realities G2 smart glasses. Reply briefly in plain text (no markdown), in the language of the question, a few short sentences at most.');
-  const max = Math.min(Number(body.max_tokens || body.max_completion_tokens || env.MAX_TOKENS || 600), 4096);
-  return { model: env.MODEL || 'claude-sonnet-5-5', max_tokens: max, system: (env.PROFILE ? env.PROFILE + '\n\n' : '') + system.join('\n\n'), messages };
-}
-
-function sse(id, model, text) {
-  const created = Math.floor(Date.now() / 1000);
-  const chunk = (delta, finish) => 'data: ' + JSON.stringify({ id, object: 'chat.completion.chunk', created, model, choices: [{ index: 0, delta, finish_reason: finish }] }) + '\n\n';
-  const out = chunk({ role: 'assistant', content: text }, null) + chunk({}, 'stop') + 'data: [DONE]\n\n';
-  return new Response(out, { headers: { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-cache', ...cors } });
-}
-
 export default {
   async fetch(req, env) {
-    const routed = await route(req.clone(), env);
+    const routed = await route2(req.clone(), env);
     if (routed) return routed;
     const url = new URL(req.url);
     if (req.method === 'OPTIONS') return new Response(null, { headers: cors });

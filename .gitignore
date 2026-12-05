@@ -3,3 +3,4 @@ build/
 local.properties
 *.apk
 *.jar
+tools/claude-bridge/wrangler.deploy.toml

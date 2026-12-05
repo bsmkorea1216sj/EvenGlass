@@ -38,25 +38,28 @@ async function KBX(h, b, env, any) {
 // minimum 3 s, capped by PACE_MAX_MS, default 15 s). Say "다음"/"next" before a question to skip the wait.
 const PERS = /\b(you|your|yours|yourself)\b|당신|교수님|본인|김성진|경력|이력|학력|논문|연구|강의|경험|강점|약점|목표|계획|동기|지원|소개|프로젝트|내 |나의|저는|제 /i;
 const FMT = 'The answer is shown on small smart-glasses that fit about 6 short lines with no scrolling, so keep every line very short. Output exactly 4 lines, plain text, no markdown, no blank lines, nothing else:\nQ: <what was asked, as a short English question of at most 8 words>\n한: <short Korean translation of that question>\nA: <predicted answer in natural spoken English, one sentence of at most 15 words>\n한: <short Korean translation of that answer>';
+const GEN = 'You are answering through Even Realities G2 smart glasses. Reply in Korean, plain text (no markdown), 2-3 short sentences.';
+const KOP = 'The user is Kim Sung-Jin, the glasses wearer, asking about himself. Using his background above, reply in Korean, plain text (no markdown), 2-3 short sentences.';
 const QP = 'The user message is a question (English or Korean) that someone just asked the glasses wearer, Kim Sung-Jin. Using his background above, predict how he would answer, first person. ' + FMT;
 const QG = 'The user message is a question (English or Korean) that someone just asked the glasses wearer. Give an accurate, brief answer he could say. ' + FMT;
 async function ckey(q) {
   const n = q.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
   const d = await crypto.subtle.digest('SHA-1', new TextEncoder().encode(n));
-  return 'c2:' + [...new Uint8Array(d)].map(x => x.toString(16).padStart(2, '0')).join('');
+  return 'c3:' + [...new Uint8Array(d)].map(x => x.toString(16).padStart(2, '0')).join('');
 }
 async function PLAN(h, b, env) {
   let q = h.messages[h.messages.length - 1].content;
   const skip = /^\s*(다음|next)\s*[.,:!]?\s*/i.test(q);
   if (skip) { q = q.replace(/^\s*(다음|next)\s*[.,:!]?\s*/i, '') || q; h.messages[h.messages.length - 1].content = q; }
   const personal = PERS.test(q);
+  const en = EN(b);   // English question -> 4-line conversation card; Korean -> normal short AI answer
   const cheap = env.CHEAP_MODEL || 'claude-haiku-5-5';
-  h.system = personal ? QP : QG;
+  h.system = en ? (personal ? QP : QG) : (personal ? KOP : GEN);
   if (personal) h = await KBX(h, b, env, true);
   h.model = personal ? (env.EN_MODEL || cheap) : cheap;
   h.max_tokens = 1200; // model may spend tokens before text; a small cap gave empty answers
   const key = (env.KB && h.messages.length === 1) ? await ckey(q) : null;
-  return { h, key, personal, skip };
+  return { h, key, personal, skip, en };
 }
 // Reading pace (kept in memory and in KV so it works across Cloudflare instances).
 let PACE = 0;
@@ -233,9 +236,9 @@ export default {
     last.personal = P.personal; last.model = P.h.model;
     if (P.key) {
       const hit = await env.KB.get(P.key).catch(() => null);
-      if (hit) { await paceWait(env, P.skip); await paceSet(env, hit); last.ok = true; last.cache = 'hit'; const cid = 'chatcmpl-c' + Date.now(); return body.stream ? sse(cid, P.h.model, hit) : json({ id: cid, object: 'chat.completion', created: Math.floor(Date.now() / 1000), model: P.h.model, choices: [{ index: 0, message: { role: 'assistant', content: hit }, finish_reason: 'stop' }], usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 } }); }
+      if (hit) { if (P.en) { await paceWait(env, P.skip); await paceSet(env, hit); } last.ok = true; last.cache = 'hit'; const cid = 'chatcmpl-c' + Date.now(); return body.stream ? sse(cid, P.h.model, hit) : json({ id: cid, object: 'chat.completion', created: Math.floor(Date.now() / 1000), model: P.h.model, choices: [{ index: 0, message: { role: 'assistant', content: hit }, finish_reason: 'stop' }], usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 } }); }
     }
-    const pw = paceWait(env, P.skip);
+    const pw = P.en ? paceWait(env, P.skip) : Promise.resolve();
     const r = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'x-api-key': isKey ? token : env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
@@ -248,7 +251,7 @@ export default {
       return oaError('Claude: ' + msg, r.status === 401 ? 401 : 502, 'upstream_error');
     }
     const text = (data.content || []).filter(b => b.type === 'text').map(b => b.text).join('').trim() || '\uB2F5\uBCC0\uC744 \uB9CC\uB4E4\uC9C0 \uBABB\uD588\uC5B4\uC694. \uB2E4\uC2DC \uBB3C\uC5B4\uBD10 \uC8FC\uC138\uC694.';
-    await pw; await paceSet(env, text);
+    await pw; if (P.en) await paceSet(env, text);
     console.log(JSON.stringify({ q: P.h.messages[P.h.messages.length - 1].content.slice(0, 80), personal: P.personal, model: P.h.model, stop: data.stop_reason, len: text.length, types: (data.content || []).map(b => b.type).join(','), preview: text.slice(0, 200) }));
     last.ok = true; last.replyPreview = text.slice(0, 120);
     if (P.key && text && data.stop_reason !== 'max_tokens') { last.cache = 'stored'; try { await env.KB.put(P.key, text, { expirationTtl: 2592000 }); } catch {} }

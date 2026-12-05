@@ -86,6 +86,60 @@ async function route2(req, env) {
 }
 
 
+const cors = {
+  'access-control-allow-origin': '*',
+  'access-control-allow-headers': '*',
+  'access-control-allow-methods': 'GET,POST,OPTIONS',
+};
+
+function json(obj, status = 200) {
+  return new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json; charset=utf-8', ...cors } });
+}
+
+function oaError(message, status, type = 'invalid_request_error') {
+  return json({ error: { message, type, code: status } }, status);
+}
+
+function textOf(content) {
+  if (content == null) return '';
+  if (typeof content === 'string') return content;
+  if (Array.isArray(content)) return content.map(p => (typeof p === 'string' ? p : p.text ?? p.content ?? '')).join('\n');
+  if (typeof content === 'object') return content.text ?? JSON.stringify(content);
+  return String(content);
+}
+
+function tokenFrom(req, url) {
+  const h = req.headers.get('authorization') || '';
+  const m = h.match(/^Bearer\s+(.+)$/i);
+  return (m ? m[1] : h) || req.headers.get('x-api-key') || req.headers.get('api-key') || url.searchParams.get('token') || '';
+}
+
+function toAnthropic(body, env) {
+  const system = [];
+  const messages = [];
+  for (const m of body.messages || []) {
+    const role = m.role;
+    const text = textOf(m.content).trim();
+    if (!text) continue;
+    if (role === 'system' || role === 'developer') { system.push(text); continue; }
+    const r = role === 'assistant' ? 'assistant' : 'user';
+    const prev = messages[messages.length - 1];
+    if (prev && prev.role === r) prev.content += '\n\n' + text; else messages.push({ role: r, content: text });
+  }
+  if (!messages.length && body.prompt) messages.push({ role: 'user', content: textOf(body.prompt) });
+  if (messages.length && messages[0].role !== 'user') messages.unshift({ role: 'user', content: '(continue)' });
+  if (!system.length) system.push(EN(body) ? ENP : 'You are answering through Even Realities G2 smart glasses. Reply briefly in plain text (no markdown), in the language of the question, a few short sentences at most.');
+  const max = Math.min(Number(body.max_tokens || body.max_completion_tokens || env.MAX_TOKENS || 600), 4096);
+  return { model: env.MODEL || 'claude-sonnet-5-5', max_tokens: max, system: (env.PROFILE ? env.PROFILE + '\n\n' : '') + system.join('\n\n'), messages };
+}
+
+function sse(id, model, text) {
+  const created = Math.floor(Date.now() / 1000);
+  const chunk = (delta, finish) => 'data: ' + JSON.stringify({ id, object: 'chat.completion.chunk', created, model, choices: [{ index: 0, delta, finish_reason: finish }] }) + '\n\n';
+  const out = chunk({ role: 'assistant', content: text }, null) + chunk({}, 'stop') + 'data: [DONE]\n\n';
+  return new Response(out, { headers: { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-cache', ...cors } });
+}
+
 export default {
   async fetch(req, env) {
     const routed = await route2(req.clone(), env);

@@ -108,12 +108,12 @@ function b64(bytes) { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000)
 async function transcribe(pcm) {
   const { gkey } = cfg();
   if (!gkey) throw new Error('설정에 Gemini 키가 없어요');
-  const r = await tfetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent', {
+  const r = await tfetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent', {
     method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': gkey },
     body: JSON.stringify({ contents: [{ parts: [
       { inline_data: { mime_type: 'audio/wav', data: b64(wav(pcm)) } },
       { text: 'Transcribe this speech exactly, in its original language (English or Korean). Output only the transcript. If there is no speech, output nothing.' },
-    ] }], generationConfig: { temperature: 0 } }),
+    ] }], generationConfig: { temperature: 0, thinkingConfig: { thinkingBudget: 0 } } }),
   });
   if (!r.ok) throw new Error('Gemini ' + r.status + ' ' + (await r.text().catch(() => '')).slice(0, 120));
   const d = await r.json();

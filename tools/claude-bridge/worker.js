@@ -71,6 +71,24 @@ async function lastGet(env) { if (LAST) return LAST; try { LAST = JSON.parse((aw
 async function lastSet(env, card) { LAST = card; try { await env.KB.put('lastcard', JSON.stringify(card), { expirationTtl: 600 }); } catch {} }
 function echoOf(card, q) { if (!card) return false; const qa = (card.text.match(/^\[A\]\s*(.+)$/m) || [])[1] || ''; return overlap(qa, q) >= 0.6 || overlap(card.q, q) >= 0.8; }
 
+
+// Gemini for general (non-personal) questions to save Claude API cost. Needs secret GEMINI_API_KEY.
+// Personal questions (resume/knowledge base) always stay on Claude. Any Gemini failure falls back to Claude.
+async function gemini(env, system, q) {
+  if (!env.GEMINI_API_KEY) return '';
+  try {
+    const m = env.GEMINI_MODEL || 'gemini-flash-latest';
+    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + m + ':generateContent', {
+      method: 'POST',
+      headers: { 'x-goog-api-key': env.GEMINI_API_KEY, 'content-type': 'application/json' },
+      body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: q }] }], generationConfig: { maxOutputTokens: 1200 } }),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { console.log('gemini error', r.status, JSON.stringify(d).slice(0, 200)); return ''; }
+    return ((d.candidates || [])[0]?.content?.parts || []).map(p => p.text || '').join('').trim();
+  } catch (e) { console.log('gemini fail', String(e)); return ''; }
+}
+
 // Reading pace (kept in memory and in KV so it works across Cloudflare instances).
 let PACE = 0;
 async function paceWait(env, skip) {
@@ -254,6 +272,17 @@ export default {
       if (hit) { if (P.en) { await paceWait(env, P.skip); await paceSet(env, hit); await lastSet(env, { q: qtext, text: hit }); } last.ok = true; last.cache = 'hit'; const cid = 'chatcmpl-c' + Date.now(); return body.stream ? sse(cid, P.h.model, hit) : json({ id: cid, object: 'chat.completion', created: Math.floor(Date.now() / 1000), model: P.h.model, choices: [{ index: 0, message: { role: 'assistant', content: hit }, finish_reason: 'stop' }], usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 } }); }
     }
     const pw = P.en ? paceWait(env, P.skip) : Promise.resolve();
+    if (!P.personal) {
+      const gt = await gemini(env, typeof P.h.system === 'string' ? P.h.system : '', qtext);
+      if (gt) {
+        await pw; if (P.en) { await paceSet(env, gt); await lastSet(env, { q: qtext, text: gt }); }
+        console.log(JSON.stringify({ q: qtext.slice(0, 80), via: 'gemini', preview: gt.slice(0, 200) }));
+        last.ok = true; last.via = 'gemini';
+        if (P.key) { try { await env.KB.put(P.key, gt, { expirationTtl: 2592000 }); } catch {} }
+        const gid = 'chatcmpl-g' + Date.now();
+        return body.stream ? sse(gid, 'gemini', gt) : json({ id: gid, object: 'chat.completion', created: Math.floor(Date.now() / 1000), model: 'gemini', choices: [{ index: 0, message: { role: 'assistant', content: gt }, finish_reason: 'stop' }], usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 } });
+      }
+    }
     const r = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'x-api-key': isKey ? token : env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },

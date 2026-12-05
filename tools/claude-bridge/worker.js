@@ -40,19 +40,21 @@ const PERS = /\b(you|your|yours|yourself)\b|당신|교수님|본인|김성진|�
 const FMT = 'The answer is shown on small smart-glasses that fit about 6 short lines with no scrolling, so keep every line short. Output exactly 4 lines, plain text, no markdown, no blank lines, nothing else:\n[Q] <what was asked, as a short English question of at most 10 words>\n[Q] <Korean translation of that question>\n[A] <the answer he could say, in natural spoken English, one or two short sentences, at most 20 words>\n[A] <Korean translation of that answer>';
 const GEN = 'You are answering through Even Realities G2 smart glasses. Reply in Korean, plain text (no markdown), 2-3 short sentences.';
 const KOP = 'The user is Kim Sung-Jin, the glasses wearer, asking about himself. Using his background above, reply in Korean, plain text (no markdown), 2-3 short sentences.';
-const QP = 'The user message is a question (English or Korean) that someone just asked the glasses wearer, Kim Sung-Jin. Using his background above, predict how he would answer, first person. ' + FMT;
+const QP = 'The user message is a question (English or Korean) that someone just asked the glasses wearer, Kim Sung-Jin. Using his background above, predict how he would answer, first person. Use only facts stated in his background; never invent research topics, projects, papers, companies or numbers that are not there. If the background does not cover it, give a short, honest, general answer. ' + FMT;
 const QG = 'The user message is a question (English or Korean) that someone just asked the glasses wearer. Give an accurate, brief answer he could say. ' + FMT;
 async function ckey(q) {
   const n = q.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
   const d = await crypto.subtle.digest('SHA-1', new TextEncoder().encode(n));
-  return 'c4:' + [...new Uint8Array(d)].map(x => x.toString(16).padStart(2, '0')).join('');
+  return 'c5:' + [...new Uint8Array(d)].map(x => x.toString(16).padStart(2, '0')).join('');
 }
 async function PLAN(h, b, env) {
   let q = h.messages[h.messages.length - 1].content;
   const skip = /^\s*(다음|next)\s*[.,:!]?\s*/i.test(q);
   if (skip) { q = q.replace(/^\s*(다음|next)\s*[.,:!]?\s*/i, '') || q; h.messages[h.messages.length - 1].content = q; }
-  const personal = PERS.test(q);
-  const en = EN(b);   // English question -> 4-line conversation card; Korean -> normal short AI answer
+  const en = EN(b);
+  // English questions are asked TO the wearer, so always answer from his knowledge base (Claude);
+  // only Korean general questions go to Gemini.
+  const personal = en || PERS.test(q);   // English question -> 4-line conversation card; Korean -> normal short AI answer
   const cheap = env.CHEAP_MODEL || 'claude-haiku-5-5';
   h.system = en ? (personal ? QP : QG) : (personal ? KOP : GEN);
   if (personal) h = await KBX(h, b, env, true);

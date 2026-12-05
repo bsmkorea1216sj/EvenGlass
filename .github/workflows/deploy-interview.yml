@@ -1,4 +1,4 @@
-name: Deploy EvenGlass interview to Pages
+name: Deploy PersonaLens interview to Pages
 on:
   push:
     branches: [main]

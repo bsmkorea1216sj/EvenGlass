@@ -52,7 +52,7 @@ import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * EvenGlass 자동번역 — phone-only prototype of the G2 reply assistant (phone microphone):
+ * PersonaLens 자동번역 — phone-only prototype of the G2 reply assistant (phone microphone):
  * speech (or typed text) → ML Kit language ID → on-device retrieval of similar past replies
  * → Gemini JSON generation of two short replies in SJK's style → G2-style preview.
  */
@@ -1153,7 +1153,7 @@ class MainActivity : ComponentActivity() {
             val send = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
                 putExtra(Intent.EXTRA_STREAM, uri)
-                putExtra(Intent.EXTRA_SUBJECT, "EvenGlass history.jsonl")
+                putExtra(Intent.EXTRA_SUBJECT, "PersonaLens history.jsonl")
                 clipData = ClipData.newRawUri("history.jsonl", uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }

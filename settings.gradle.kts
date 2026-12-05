@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "EvenGlass"
+rootProject.name = "PersonaLens"
 include(":app", ":autotranslate")

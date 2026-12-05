@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PersonaLens G2</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:0;padding:14px;background:#111;color:#eee}
+h1{font-size:18px;margin:0 0 8px}
+#status{font-size:13px;color:#9cf;margin-bottom:10px}
+label{display:block;font-size:12px;color:#aaa;margin-top:8px}
+input,textarea{width:100%;box-sizing:border-box;background:#222;color:#eee;border:1px solid #444;border-radius:6px;padding:8px;font-size:14px}
+button{margin-top:8px;padding:10px 14px;border:0;border-radius:6px;background:#2d6cdf;color:#fff;font-size:14px}
+button.alt{background:#444}
+details{margin:10px 0}
+#log{margin-top:12px;font-size:14px;line-height:1.45}
+#log .q{color:#9cf;margin-top:10px}
+#log .a{white-space:pre-wrap}
+</style>
+  <script type="module" crossorigin src="./assets/index-DBTROLUE.js"></script>
+</head>
+<body>
+<h1>PersonaLens G2</h1>
+<div id="status">시작 중…</div>
+<div>링(또는 안경 다리)을 <b>길게 누르고 말한 뒤 떼면</b> 답이 안경에 뜹니다. 다음 질문 전까지 화면이 그대로 유지됩니다. 긴 답은 위·아래로 넘기세요.</div>
+<label for="ask">직접 입력해서 묻기</label>
+<textarea id="ask" rows="2" placeholder="예: What is your research plan?"></textarea>
+<button id="send">보내기</button>
+<button id="mic" class="alt">폰에서 녹음 시작</button>
+<details>
+<summary>설정</summary>
+<label for="server">서버 주소</label>
+<input id="server" value="https://personalens-claude.bsmkorea1216.workers.dev">
+<label for="token">서버 토큰 (Even AI에 넣은 것과 같은 값)</label>
+<input id="token" type="password" autocomplete="off">
+<label for="gkey">Gemini API 키 (음성 인식용)</label>
+<input id="gkey" type="password" autocomplete="off">
+<button id="save" class="alt">저장</button>
+</details>
+<div id="log"></div>
+</body>
+</html>

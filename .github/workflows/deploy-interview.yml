@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'evenglass-interview/**'
+      - 'g2app/**'
       - '.github/workflows/deploy-interview.yml'
   workflow_dispatch:
 permissions:

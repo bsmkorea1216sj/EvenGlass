@@ -19,6 +19,18 @@ let last = { note: 'no request yet' };
 function EN(b) { const u = (b.messages || []).filter(m => m.role === 'user').pop(); const c = u && u.content; const s = typeof c === 'string' ? c : Array.isArray(c) ? c.map(p => p.text || '').join(' ') : ''; return /[A-Za-z]{3}/.test(s) && !/[\uAC00-\uD7A3]/.test(s); }
 const ENP = 'The user message is an English question that someone just asked the glasses wearer (Kim Sung-Jin). Using his background above, write exactly two different short answers he could say back, in natural spoken English, first person, 1-2 sentences each. Plain text only, no markdown, exactly this format:\nA1: <English answer>\n\uD55C: <Korean translation>\nA2: <English answer>\n\uD55C: <Korean translation>';
 
+// English answer mode: knowledge base from KV (binding KB, key "en"), prompt-cached so repeated questions are fast.
+let KBC = null;
+async function KBX(h, b, env) {
+  if (!EN(b) || !env.KB) return h;
+  try { if (KBC === null) KBC = (await env.KB.get('en')) || ''; } catch { KBC = ''; }
+  if (!KBC) return h;
+  h.system = [{ type: 'text', text: KBC, cache_control: { type: 'ephemeral' } }, { type: 'text', text: h.system }];
+  h.max_tokens = Math.min(h.max_tokens || 400, 400);
+  if (env.EN_MODEL) h.model = env.EN_MODEL;
+  return h;
+}
+
 
 // Numbered routing to laptop Claude Code sessions via Even Terminal ("1. ..." -> session [1]).
 // Needs ET_URL (Tailscale Funnel URL of the laptop) and ET_TOKEN (Even Terminal token).
@@ -180,7 +192,7 @@ export default {
     const r = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'x-api-key': isKey ? token : env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-      body: JSON.stringify(areq),
+      body: JSON.stringify(await KBX(areq, body, env)),
     });
     const data = await r.json().catch(() => ({}));
     if (!r.ok) {

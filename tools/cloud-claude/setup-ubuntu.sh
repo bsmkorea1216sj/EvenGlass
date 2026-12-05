@@ -10,7 +10,7 @@ HOME_DIR="$HOME"
 
 echo "== 1/6 Packages, Node.js 22 =="
 sudo apt-get update -y
-sudo apt-get install -y curl git ca-certificates
+sudo apt-get install -y curl git ca-certificates build-essential python3
 if ! command -v node >/dev/null || [ "$(node -p 'process.versions.node.split(".")[0]')" -lt 22 ]; then
   curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
   sudo apt-get install -y nodejs

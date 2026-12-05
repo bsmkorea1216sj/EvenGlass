@@ -37,7 +37,7 @@ async function KBX(h, b, env, any) {
 // Reading pace: a new answer is held until the previous one has had time to be read (PACE_MS_PER_CHAR, default 45 ms/char,
 // minimum 3 s, capped by PACE_MAX_MS, default 15 s). Say "다음"/"next" before a question to skip the wait.
 const PERS = /\b(you|your|yours|yourself)\b|당신|교수님|본인|김성진|경력|이력|학력|논문|연구|강의|경험|강점|약점|목표|계획|동기|지원|소개|프로젝트|내 |나의|저는|제 /i;
-const FMT = 'The answer is shown on small smart-glasses that fit about 6 short lines with no scrolling, so keep every line very short. Output exactly 4 lines, plain text, no markdown, no blank lines, nothing else:\nQ: <what was asked, as a short English question of at most 8 words>\n한: <short Korean translation of that question>\nA: <predicted answer in natural spoken English, one sentence of at most 15 words>\n한: <short Korean translation of that answer>';
+const FMT = 'The answer is shown on small smart-glasses that fit about 6 short lines with no scrolling, so keep every line short. Output exactly 4 lines, plain text, no markdown, no blank lines, nothing else:\n[Q] <what was asked, as a short English question of at most 10 words>\n[Q] <Korean translation of that question>\n[A] <the answer he could say, in natural spoken English, one or two short sentences, at most 20 words>\n[A] <Korean translation of that answer>';
 const GEN = 'You are answering through Even Realities G2 smart glasses. Reply in Korean, plain text (no markdown), 2-3 short sentences.';
 const KOP = 'The user is Kim Sung-Jin, the glasses wearer, asking about himself. Using his background above, reply in Korean, plain text (no markdown), 2-3 short sentences.';
 const QP = 'The user message is a question (English or Korean) that someone just asked the glasses wearer, Kim Sung-Jin. Using his background above, predict how he would answer, first person. ' + FMT;
@@ -45,7 +45,7 @@ const QG = 'The user message is a question (English or Korean) that someone just
 async function ckey(q) {
   const n = q.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
   const d = await crypto.subtle.digest('SHA-1', new TextEncoder().encode(n));
-  return 'c3:' + [...new Uint8Array(d)].map(x => x.toString(16).padStart(2, '0')).join('');
+  return 'c4:' + [...new Uint8Array(d)].map(x => x.toString(16).padStart(2, '0')).join('');
 }
 async function PLAN(h, b, env) {
   let q = h.messages[h.messages.length - 1].content;
@@ -61,6 +61,16 @@ async function PLAN(h, b, env) {
   const key = (env.KB && h.messages.length === 1) ? await ckey(q) : null;
   return { h, key, personal, skip, en };
 }
+
+// Echo guard: while the wearer reads [A] aloud, the glasses hear it and send it as a new question.
+// If the new text mostly matches the last card's question or answer, return the same card (screen stays).
+const words = t => (String(t).toLowerCase().match(/[a-z']+/g) || []).filter(w => w.length > 2);
+function overlap(a, b) { const A = new Set(words(a)), B = words(b); if (!B.length || !A.size) return 0; return B.filter(w => A.has(w)).length / B.length; }
+let LAST = null;
+async function lastGet(env) { if (LAST) return LAST; try { LAST = JSON.parse((await env.KB.get('lastcard')) || 'null'); } catch {} return LAST; }
+async function lastSet(env, card) { LAST = card; try { await env.KB.put('lastcard', JSON.stringify(card), { expirationTtl: 600 }); } catch {} }
+function echoOf(card, q) { if (!card) return false; const qa = (card.text.match(/^\[A\]\s*(.+)$/m) || [])[1] || ''; return overlap(qa, q) >= 0.6 || overlap(card.q, q) >= 0.8; }
+
 // Reading pace (kept in memory and in KV so it works across Cloudflare instances).
 let PACE = 0;
 async function paceWait(env, skip) {
@@ -234,9 +244,14 @@ export default {
 
     const P = await PLAN(areq, body, env);
     last.personal = P.personal; last.model = P.h.model;
+    const qtext = P.h.messages[P.h.messages.length - 1].content;
+    if (P.en && env.KB && !P.skip) {
+      const card = await lastGet(env);
+      if (echoOf(card, qtext)) { last.echo = true; console.log(JSON.stringify({ echo: true, q: qtext.slice(0, 80) })); const eid = 'chatcmpl-e' + Date.now(); return body.stream ? sse(eid, P.h.model, card.text) : json({ id: eid, object: 'chat.completion', created: Math.floor(Date.now() / 1000), model: P.h.model, choices: [{ index: 0, message: { role: 'assistant', content: card.text }, finish_reason: 'stop' }], usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 } }); }
+    }
     if (P.key) {
       const hit = await env.KB.get(P.key).catch(() => null);
-      if (hit) { if (P.en) { await paceWait(env, P.skip); await paceSet(env, hit); } last.ok = true; last.cache = 'hit'; const cid = 'chatcmpl-c' + Date.now(); return body.stream ? sse(cid, P.h.model, hit) : json({ id: cid, object: 'chat.completion', created: Math.floor(Date.now() / 1000), model: P.h.model, choices: [{ index: 0, message: { role: 'assistant', content: hit }, finish_reason: 'stop' }], usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 } }); }
+      if (hit) { if (P.en) { await paceWait(env, P.skip); await paceSet(env, hit); await lastSet(env, { q: qtext, text: hit }); } last.ok = true; last.cache = 'hit'; const cid = 'chatcmpl-c' + Date.now(); return body.stream ? sse(cid, P.h.model, hit) : json({ id: cid, object: 'chat.completion', created: Math.floor(Date.now() / 1000), model: P.h.model, choices: [{ index: 0, message: { role: 'assistant', content: hit }, finish_reason: 'stop' }], usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 } }); }
     }
     const pw = P.en ? paceWait(env, P.skip) : Promise.resolve();
     const r = await fetch('https://api.anthropic.com/v1/messages', {
@@ -251,7 +266,7 @@ export default {
       return oaError('Claude: ' + msg, r.status === 401 ? 401 : 502, 'upstream_error');
     }
     const text = (data.content || []).filter(b => b.type === 'text').map(b => b.text).join('').trim() || '\uB2F5\uBCC0\uC744 \uB9CC\uB4E4\uC9C0 \uBABB\uD588\uC5B4\uC694. \uB2E4\uC2DC \uBB3C\uC5B4\uBD10 \uC8FC\uC138\uC694.';
-    await pw; if (P.en) await paceSet(env, text);
+    await pw; if (P.en) { await paceSet(env, text); await lastSet(env, { q: qtext, text }); }
     console.log(JSON.stringify({ q: P.h.messages[P.h.messages.length - 1].content.slice(0, 80), personal: P.personal, model: P.h.model, stop: data.stop_reason, len: text.length, types: (data.content || []).map(b => b.type).join(','), preview: text.slice(0, 200) }));
     last.ok = true; last.replyPreview = text.slice(0, 120);
     if (P.key && text && data.stop_reason !== 'max_tokens') { last.cache = 'stored'; try { await env.KB.put(P.key, text, { expirationTtl: 2592000 }); } catch {} }

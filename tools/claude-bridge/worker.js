@@ -54,7 +54,7 @@ async function PLAN(h, b, env) {
   h.system = personal ? QP : QG;
   if (personal) h = await KBX(h, b, env, true);
   h.model = personal ? (env.EN_MODEL || cheap) : cheap;
-  h.max_tokens = 250;
+  h.max_tokens = 1200; // model may spend tokens before text; a small cap gave empty answers
   const key = (env.KB && h.messages.length === 1) ? await ckey(q) : null;
   return { h, key, personal, skip };
 }
@@ -247,11 +247,11 @@ export default {
       last.claudeError = r.status + ' ' + msg; console.log('claude error', r.status, msg);
       return oaError('Claude: ' + msg, r.status === 401 ? 401 : 502, 'upstream_error');
     }
-    const text = (data.content || []).filter(b => b.type === 'text').map(b => b.text).join('').trim();
+    const text = (data.content || []).filter(b => b.type === 'text').map(b => b.text).join('').trim() || '\uB2F5\uBCC0\uC744 \uB9CC\uB4E4\uC9C0 \uBABB\uD588\uC5B4\uC694. \uB2E4\uC2DC \uBB3C\uC5B4\uBD10 \uC8FC\uC138\uC694.';
     await pw; await paceSet(env, text);
-    console.log(JSON.stringify({ q: P.h.messages[P.h.messages.length - 1].content.slice(0, 80), personal: P.personal, model: P.h.model, stop: data.stop_reason, len: text.length, preview: text.slice(0, 200) }));
+    console.log(JSON.stringify({ q: P.h.messages[P.h.messages.length - 1].content.slice(0, 80), personal: P.personal, model: P.h.model, stop: data.stop_reason, len: text.length, types: (data.content || []).map(b => b.type).join(','), preview: text.slice(0, 200) }));
     last.ok = true; last.replyPreview = text.slice(0, 120);
-    if (P.key && text) { last.cache = 'stored'; try { await env.KB.put(P.key, text, { expirationTtl: 2592000 }); } catch {} }
+    if (P.key && text && data.stop_reason !== 'max_tokens') { last.cache = 'stored'; try { await env.KB.put(P.key, text, { expirationTtl: 2592000 }); } catch {} }
     const id = 'chatcmpl-' + (data.id || Date.now());
     const model = P.h.model;
     if (body.stream) return sse(id, model, text);

@@ -7,6 +7,7 @@
 //   G2_TOKEN           (secret)  any password you choose; put the same value in the Even app "token"
 //   MODEL              (optional) default claude-sonnet-5-5 (cheaper: claude-haiku-5-5)
 //   MAX_TOKENS         (optional) default 600
+//   PROFILE            (optional, secret) background about the user, prepended to every system prompt
 //
 // Even app values:  URL   = https://<worker-name>.<your-subdomain>.workers.dev/v1/chat/completions
 //                   token = the G2_TOKEN value
@@ -58,7 +59,7 @@ function toAnthropic(body, env) {
   if (messages.length && messages[0].role !== 'user') messages.unshift({ role: 'user', content: '(continue)' });
   if (!system.length) system.push('You are answering through Even Realities G2 smart glasses. Reply briefly in plain text (no markdown), in the language of the question, a few short sentences at most.');
   const max = Math.min(Number(body.max_tokens || body.max_completion_tokens || env.MAX_TOKENS || 600), 4096);
-  return { model: env.MODEL || 'claude-sonnet-5-5', max_tokens: max, system: system.join('\n\n'), messages };
+  return { model: env.MODEL || 'claude-sonnet-5-5', max_tokens: max, system: (env.PROFILE ? env.PROFILE + '\n\n' : '') + system.join('\n\n'), messages };
 }
 
 function sse(id, model, text) {

@@ -1,4 +1,18 @@
-# G2 Chat Display v0.1.0
-Official Even Hub SDK display-only prototype. No AI API, no transcript storage, no cloud server.
-Node 22.13+; npm install; npm run dev. Use Even Hub CLI QR testing according to current official documentation: https://hub.evenrealities.com/docs/cli/index . Open in Even app developer center. Confirm G2 READY physically, then press demo on phone once. English/Korean messages cycle every three seconds without touching glasses. Stop demo to stop cycling. Type a sentence on phone to test text updates.
-Startup result must be zero. Text upgrade result must be true; neither guarantees physical display. If blank, check bridge status and G2 connectivity, exit and relaunch mini app; rescan QR only if needed. No automatic page rebuild or automatic reconnection in this version. ChatGPT capture and background behavior are not implemented or verified. npm run pack creates a candidate EHPK if CLI and manifest validation succeed. Store registration is separate.
+# PersonaLens G2 v0.2.0 (Even Hub mini app)
+
+Hold the ring (or a temple) and speak; release to send. The glasses microphone audio is
+transcribed by Gemini (key stored only on the phone), sent to the PersonaLens server
+(prepared interview answers first, then Gemini/Claude), and the answer stays on the G2
+until the next question. Swipe up/down to page through long answers. A tap also works as
+start/stop if the host does not send long-press events. The phone screen shows the
+conversation log, a text box to ask without voice, and a phone-mic button.
+
+Settings (phone only, localStorage): server URL, server token (same as the Even AI token),
+Gemini API key. No keys are in the code or the repo.
+
+Build: `npm install && npm run build` (vite, base `./`). Pack: `npm run pack`.
+Test: host `dist/` over HTTPS, then `npx evenhub qr -u <url>` and scan it in the Even app
+developer menu.
+
+Not yet verified on hardware: PCM format (assumed 16 kHz, 16-bit mono), long-press events
+from the R1 ring, and how long the host keeps the mini app in the foreground.

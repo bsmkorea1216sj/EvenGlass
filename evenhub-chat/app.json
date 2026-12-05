@@ -1,16 +1,30 @@
 {
   "package_id": "kr.bsm.g2chat",
   "edition": "202601",
-  "name": "G2 Chat Display",
-  "version": "0.1.0",
+  "name": "PersonaLens G2",
+  "version": "0.2.0",
   "min_app_version": "0.1.0",
   "min_sdk_version": "0.0.9",
-  "tagline": "Korean text display test",
-  "description": "Local G2 text rendering test",
+  "tagline": "Ask by voice, read the answer on G2",
+  "description": "Hold the ring or temple to ask; the answer stays on the glasses until the next question.",
   "author": "BSM",
   "entrypoint": "index.html",
   "supported_languages": [
-    "en"
+    "en",
+    "ko"
   ],
-  "permissions": []
+  "permissions": [
+    {
+      "name": "g2-microphone",
+      "desc": "Records your question only while you hold the ring or temple."
+    },
+    {
+      "name": "network",
+      "desc": "Sends the question to Gemini for transcription and to your PersonaLens server for the answer.",
+      "whitelist": [
+        "https://generativelanguage.googleapis.com",
+        "https://personalens-claude.bsmkorea1216.workers.dev"
+      ]
+    }
+  ]
 }

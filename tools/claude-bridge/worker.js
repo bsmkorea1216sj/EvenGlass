@@ -26,7 +26,7 @@ async function KBX(h, b, env) {
   try { if (KBC === null) KBC = (await env.KB.get('en')) || ''; } catch { KBC = ''; }
   if (!KBC) return h;
   h.system = [{ type: 'text', text: KBC, cache_control: { type: 'ephemeral' } }, { type: 'text', text: h.system }];
-  h.max_tokens = Math.min(h.max_tokens || 400, 400);
+  h.max_tokens = 700;
   if (env.EN_MODEL) h.model = env.EN_MODEL;
   return h;
 }

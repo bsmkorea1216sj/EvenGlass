@@ -67,6 +67,7 @@ async function PLAN(h, b, env) {
   const key = (env.KB && h.messages.length === 1) ? await ckey(q) : null;
   // Pre-written interview answers (KV "faq": [["variant|variant", "line~line~line~line"], ...]).
   // A close match is copied into this question's cache slot, so no model call is made.
+  let fk = null; // card-specific key: a fresh key avoids KV's 60 s read cache serving an older answer
   if (en && key && env.KB) try {
     const FQ = await env.KB.get('faq', 'json');
     if (FQ) {
@@ -74,10 +75,10 @@ async function PLAN(h, b, env) {
       const W = x => new Set((String(x).toLowerCase().match(/[a-z]+/g) || []).filter(w => w.length > 2 && !SW.has(w)));
       const qa = W(q); let bc = null, bs = 0;
       for (const f of FQ) for (const v of f[0].split('|')) { const tb = W(v); let k = 0; for (const w of tb) if (qa.has(w)) k++; const sc = tb.size && k ? k / tb.size + 0.05 * k : 0; if (sc > bs) { bs = sc; bc = f[1]; } }
-      if (bs >= 0.65 && bc) await env.KB.put(key, bc.replace(/~/g, '\n'));
+      if (bs >= 0.65 && bc) { fk = 'fq:' + [...bc].reduce((x, ch) => (x * 31 + ch.charCodeAt(0)) >>> 0, 7).toString(36); await env.KB.put(fk, bc.replace(/~/g, '\n')); }
     }
   } catch {}
-  return { h, key, personal, skip, en };
+  return { h, key: fk || key, personal, skip, en };
 }
 
 // Echo guard: while the wearer reads [A] aloud, the glasses hear it and send it as a new question.

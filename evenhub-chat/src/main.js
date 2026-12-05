@@ -58,6 +58,14 @@ function logTurn(q, a) {
   logEl.prepend(d);
 }
 
+// ---------- fetch with timeout ----------
+async function tfetch(url, opt, ms = 20000) {
+  const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms);
+  try { return await fetch(url, { ...opt, signal: ac.signal }); }
+  catch (e) { throw new Error(e.name === 'AbortError' ? '시간 초과(' + ms / 1000 + '초)' : String(e.message || e)); }
+  finally { clearTimeout(t); }
+}
+
 // ---------- audio capture ----------
 let recording = false, chunks = [], recStart = 0, lastRelease = 0;
 async function startRec(source = AudioInputSource.Glasses) {
@@ -72,12 +80,14 @@ async function startRec(source = AudioInputSource.Glasses) {
 async function stopRec() {
   if (!recording) return;
   recording = false; lastRelease = Date.now();
-  try { await bridge.audioControl(false); } catch {}
-  const pcm = concat(chunks); chunks = [];
+  Promise.resolve().then(() => bridge.audioControl(false)).catch(() => {});
+  const pcm = concat(chunks), frames = chunks.length; chunks = [];
+  setStatus(`녹음 ${frames}조각, ${pcm.length}바이트 (약 ${(pcm.length / SAMPLE_RATE / 2).toFixed(1)}초)`);
   if (pcm.length < SAMPLE_RATE * 2 * 0.4) { display('너무 짧아요.\n링을 누른 채로 말해 주세요.'); return; }
   show('… 인식 중');
   let q = '';
-  try { q = await transcribe(pcm); } catch (e) { display('음성 인식 실패\n' + String(e).slice(0, 80)); return; }
+  try { q = await transcribe(pcm); } catch (e) { setStatus('음성 인식 실패: ' + e.message); display('음성 인식 실패\n' + String(e.message || e).slice(0, 80)); return; }
+  setStatus('인식 결과: ' + q);
   if (!q) { display('말소리를 못 알아들었어요.\n다시 해 주세요.'); return; }
   await ask(q);
 }
@@ -98,14 +108,14 @@ function b64(bytes) { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000)
 async function transcribe(pcm) {
   const { gkey } = cfg();
   if (!gkey) throw new Error('설정에 Gemini 키가 없어요');
-  const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent', {
+  const r = await tfetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent', {
     method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': gkey },
     body: JSON.stringify({ contents: [{ parts: [
       { inline_data: { mime_type: 'audio/wav', data: b64(wav(pcm)) } },
       { text: 'Transcribe this speech exactly, in its original language (English or Korean). Output only the transcript. If there is no speech, output nothing.' },
     ] }], generationConfig: { temperature: 0 } }),
   });
-  if (!r.ok) throw new Error('Gemini ' + r.status);
+  if (!r.ok) throw new Error('Gemini ' + r.status + ' ' + (await r.text().catch(() => '')).slice(0, 120));
   const d = await r.json();
   return ((d.candidates || [])[0]?.content?.parts || []).map(p => p.text || '').join('').trim();
 }
@@ -116,14 +126,14 @@ async function ask(q) {
   if (!token) { display('설정에 서버 토큰을 넣어 주세요.'); return; }
   show('Q: ' + q.slice(0, 120) + '\n… 답변 준비 중');
   try {
-    const r = await fetch(server + '/v1/chat/completions', {
+    const r = await tfetch(server + '/v1/chat/completions', {
       method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token },
       body: JSON.stringify({ model: 'personalens', stream: false, messages: [{ role: 'user', content: q }] }),
     });
     const d = await r.json().catch(() => ({}));
     const a = d.choices?.[0]?.message?.content || d.error?.message || ('서버 오류 ' + r.status);
     display(a); logTurn(q, a); setStatus('답변 표시됨 — 다음 질문 전까지 유지');
-  } catch (e) { display('서버 연결 실패\n' + String(e).slice(0, 80)); }
+  } catch (e) { setStatus('서버 연결 실패: ' + e.message); display('서버 연결 실패\n' + String(e.message || e).slice(0, 80)); }
 }
 
 // ---------- phone controls ----------

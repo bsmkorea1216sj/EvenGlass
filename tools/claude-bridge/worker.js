@@ -58,7 +58,9 @@ async function PLAN(h, b, env) {
   const cheap = env.CHEAP_MODEL || 'claude-haiku-5-5';
   h.system = en ? (personal ? QP : QG) : (personal ? KOP : GEN);
   if (personal) h = await KBX(h, b, env, true);
-  h.model = personal ? (env.EN_MODEL || cheap) : cheap;
+  // Questions about the wearer: the first answer is written by the better model and saved;
+  // the same (or a similar) question later reuses the saved answer for free.
+  h.model = personal ? (env.EN_MODEL || env.FIRST_MODEL || 'claude-sonnet-5-5') : cheap;
   h.max_tokens = 1200; // model may spend tokens before text; a small cap gave empty answers
   const key = (env.KB && h.messages.length === 1) ? await ckey(q) : null;
   return { h, key, personal, skip, en };
@@ -89,6 +91,17 @@ async function gemini(env, system, q) {
     if (!r.ok) { console.log('gemini error', r.status, JSON.stringify(d).slice(0, 200)); return ''; }
     return ((d.candidates || [])[0]?.content?.parts || []).map(p => p.text || '').join('').trim();
   } catch (e) { console.log('gemini fail', String(e)); return ''; }
+}
+
+
+// Index of answered English questions (KV 'qidx'), so a similar question reuses the saved answer.
+async function qidxFind(env, q) {
+  try { const list = JSON.parse((await env.KB.get('qidx')) || '[]'); let best = null, bs = 0;
+    for (const it of list) { const sc = Math.min(overlap(it.q, q), overlap(q, it.q)); if (sc > bs) { bs = sc; best = it; } }
+    return bs >= 0.75 ? best.k : null; } catch { return null; }
+}
+async function qidxAdd(env, q, k) {
+  try { const list = JSON.parse((await env.KB.get('qidx')) || '[]').filter(it => it.k !== k); list.push({ q: q.slice(0, 160), k }); await env.KB.put('qidx', JSON.stringify(list.slice(-300))); } catch {}
 }
 
 // Reading pace (kept in memory and in KV so it works across Cloudflare instances).
@@ -270,7 +283,8 @@ export default {
       if (echoOf(card, qtext)) { last.echo = true; console.log(JSON.stringify({ echo: true, q: qtext.slice(0, 80) })); const eid = 'chatcmpl-e' + Date.now(); return body.stream ? sse(eid, P.h.model, card.text) : json({ id: eid, object: 'chat.completion', created: Math.floor(Date.now() / 1000), model: P.h.model, choices: [{ index: 0, message: { role: 'assistant', content: card.text }, finish_reason: 'stop' }], usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 } }); }
     }
     if (P.key) {
-      const hit = await env.KB.get(P.key).catch(() => null);
+      let hit = await env.KB.get(P.key).catch(() => null);
+      if (!hit && P.en) { const sk = await qidxFind(env, qtext); if (sk) hit = await env.KB.get(sk).catch(() => null); }
       if (hit) { if (P.en) { await paceWait(env, P.skip); await paceSet(env, hit); await lastSet(env, { q: qtext, text: hit }); } last.ok = true; last.cache = 'hit'; const cid = 'chatcmpl-c' + Date.now(); return body.stream ? sse(cid, P.h.model, hit) : json({ id: cid, object: 'chat.completion', created: Math.floor(Date.now() / 1000), model: P.h.model, choices: [{ index: 0, message: { role: 'assistant', content: hit }, finish_reason: 'stop' }], usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 } }); }
     }
     const pw = P.en ? paceWait(env, P.skip) : Promise.resolve();
@@ -300,7 +314,7 @@ export default {
     await pw; if (P.en) { await paceSet(env, text); await lastSet(env, { q: qtext, text }); }
     console.log(JSON.stringify({ q: P.h.messages[P.h.messages.length - 1].content.slice(0, 80), personal: P.personal, model: P.h.model, stop: data.stop_reason, len: text.length, types: (data.content || []).map(b => b.type).join(','), preview: text.slice(0, 200) }));
     last.ok = true; last.replyPreview = text.slice(0, 120);
-    if (P.key && text && data.stop_reason !== 'max_tokens') { last.cache = 'stored'; try { await env.KB.put(P.key, text, { expirationTtl: 2592000 }); } catch {} }
+    if (P.key && text && data.stop_reason !== 'max_tokens') { last.cache = 'stored'; try { await env.KB.put(P.key, text, { expirationTtl: 31536000 }); } catch {} if (P.en) await qidxAdd(env, qtext, P.key); }
     const id = 'chatcmpl-' + (data.id || Date.now());
     const model = P.h.model;
     if (body.stream) return sse(id, model, text);

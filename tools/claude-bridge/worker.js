@@ -100,7 +100,7 @@ async function gemini(env, system, q) {
     const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + m + ':generateContent', {
       method: 'POST',
       headers: { 'x-goog-api-key': env.GEMINI_API_KEY, 'content-type': 'application/json' },
-      body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: q }] }], generationConfig: { maxOutputTokens: 1200 } }),
+      body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: q }] }], generationConfig: { maxOutputTokens: 1200, thinkingConfig: { thinkingBudget: 0 } } }),
     });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) { console.log('gemini error', r.status, JSON.stringify(d).slice(0, 200)); return ''; }

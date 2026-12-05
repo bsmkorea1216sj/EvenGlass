@@ -113,7 +113,7 @@ async function transcribe(pcm) {
     body: JSON.stringify({ contents: [{ parts: [
       { inline_data: { mime_type: 'audio/wav', data: b64(wav(pcm)) } },
       { text: 'Transcribe this speech exactly, in its original language (English or Korean). Output only the transcript. If there is no speech, output nothing.' },
-    ] }], generationConfig: { temperature: 0, thinkingConfig: { thinkingBudget: 0 } } }),
+    ] }], generationConfig: { temperature: 0 } }),
   });
   if (!r.ok) throw new Error('Gemini ' + r.status + ' ' + (await r.text().catch(() => '')).slice(0, 120));
   const d = await r.json();

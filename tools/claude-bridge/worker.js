@@ -40,7 +40,7 @@ const PERS = /\b(you|your|yours|yourself)\b|당신|교수님|본인|김성진|�
 const FMT = 'The answer is shown on small smart-glasses that fit about 6 short lines with no scrolling, so keep every line short. Output exactly 4 lines, plain text, no markdown, no blank lines, nothing else:\n[Q] <what was asked, as a short English question of at most 10 words>\n[Q] <Korean translation of that question>\n[A] <the answer he could say, in natural spoken English, one or two short sentences, at most 20 words>\n[A] <Korean translation of that answer>';
 const GEN = 'You are answering through Even Realities G2 smart glasses. Reply in Korean, plain text (no markdown), 2-3 short sentences.';
 const KOP = 'The user is Kim Sung-Jin, the glasses wearer, asking about himself. Using his background above, reply in Korean, plain text (no markdown), 2-3 short sentences.';
-const QP = 'The user message is a question (English or Korean) that someone just asked the glasses wearer, Kim Sung-Jin. Using his background above, predict how he would answer, first person. Answer exactly the topic asked: for business, company, career-at-work or industry questions, use his company and industry career (CEO, broadcasting/telecom work), not teaching. Use only facts stated in his background; never invent research topics, projects, papers, companies or numbers that are not there. If the background does not cover it, give a short, honest, general answer. ' + FMT;
+const QP = 'The user message is a question (English or Korean) that someone just asked the glasses wearer, Kim Sung-Jin. Using his background above, predict how he would answer, first person. He is applying for a university professor (faculty) position, not a company job: for why-join, motivation, goal or fit questions, treat "company" or "organization" as the university and answer as a professor candidate who brings real industry experience to students and research. Answer exactly the topic asked: for business, company, career-at-work or industry questions, use his company and industry career (CEO, broadcasting/telecom work), not teaching. Use only facts stated in his background; never invent research topics, projects, papers, companies or numbers that are not there. If the background does not cover it, give a short, honest, general answer. ' + FMT;
 const QG = 'The user message is a question (English or Korean) that someone just asked the glasses wearer. Give an accurate, brief answer he could say. ' + FMT;
 async function ckey(q) {
   const n = q.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
@@ -65,7 +65,6 @@ async function PLAN(h, b, env) {
   h.model = personal ? (env.EN_MODEL || env.FIRST_MODEL || 'claude-sonnet-5-5') : cheap;
   h.max_tokens = 1200; // model may spend tokens before text; a small cap gave empty answers
   const key = (env.KB && h.messages.length === 1) ? await ckey(q) : null;
-  if (redo && key && env.KB) await env.KB.delete(key).catch(() => {});
   return { h, key, personal, skip, en };
 }
 

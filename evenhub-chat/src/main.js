@@ -10,7 +10,7 @@ import {
 const $ = id => document.getElementById(id);
 const statusEl = $('status'), logEl = $('log');
 const IDLE = 'PersonaLens\n링을 길게 누르고 질문하세요.';
-const PAGE_CHARS = 200, SAMPLE_RATE = 16000;
+const PAGE_CHARS = 420, SAMPLE_RATE = 16000;
 
 // ---------- settings (stored on this phone only) ----------
 const store = {
@@ -171,7 +171,7 @@ try {
   bridge = await waitForEvenAppBridge(); clearTimeout(watchdog);
   const res = await bridge.createStartUpPageContainer(new CreateStartUpPageContainer({
     containerTotalNum: 1,
-    textObject: [new TextContainerProperty({ xPosition: 0, yPosition: 0, width: 576, height: 288, borderWidth: 0, borderColor: 5, paddingLength: 6, containerID: 1, containerName: 'main', content: IDLE, isEventCapture: 1 })],
+    textObject: [new TextContainerProperty({ xPosition: 0, yPosition: 0, width: 576, height: 288, borderWidth: 0, borderColor: 5, paddingLength: 2, containerID: 1, containerName: 'main', content: IDLE, isEventCapture: 1 })],
   }));
   if (res !== 0) throw new Error('초기 화면 오류 코드 ' + res);
   ready = true; shown = IDLE;

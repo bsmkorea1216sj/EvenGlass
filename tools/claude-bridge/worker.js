@@ -21,14 +21,35 @@ const ENP = 'The user message is an English question that someone just asked the
 
 // English answer mode: knowledge base from KV (binding KB, key "en"), prompt-cached so repeated questions are fast.
 let KBC = null;
-async function KBX(h, b, env) {
-  if (!EN(b) || !env.KB) return h;
+async function KBX(h, b, env, any) {
+  if ((!any && !EN(b)) || !env.KB) return h;
   try { if (KBC === null) KBC = (await env.KB.get('en')) || ''; } catch { KBC = ''; }
   if (!KBC) return h;
   h.system = [{ type: 'text', text: KBC, cache_control: { type: 'ephemeral' } }, { type: 'text', text: h.system }];
   h.max_tokens = 700;
   if (env.EN_MODEL) h.model = env.EN_MODEL;
   return h;
+}
+
+// Cost saver: personal questions -> knowledge base (KV "en", prompt-cached); general questions -> no KB, no PROFILE.
+// Both use the cheap model (CHEAP_MODEL, default claude-haiku-5-5). Single-turn answers are cached in KV for 30 days,
+// so a repeated question costs nothing.
+const PERS = /\b(you|your|yours|yourself)\b|당신|교수님|본인|김성진|경력|이력|학력|논문|연구|강의|경험|내 |나의|저는|제 /i;
+const ENG = 'The user message is an English question someone just asked the glasses wearer. Write exactly two different short answers he could say back, in natural spoken English, 1-2 sentences each. Plain text only, exactly this format:\nA1: <English answer>\n한: <Korean translation>\nA2: <English answer>\n한: <Korean translation>';
+const GEN = 'You are answering through Even Realities G2 smart glasses. Reply briefly in plain text (no markdown), in the language of the question, 2-3 short sentences.';
+async function ckey(en, q) {
+  const n = q.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const d = await crypto.subtle.digest('SHA-1', new TextEncoder().encode(n));
+  return 'c:' + (en ? 'en:' : 'xx:') + [...new Uint8Array(d)].map(x => x.toString(16).padStart(2, '0')).join('');
+}
+async function PLAN(h, b, env) {
+  const q = h.messages[h.messages.length - 1].content;
+  const en = EN(b), personal = PERS.test(q);
+  const cheap = env.CHEAP_MODEL || 'claude-haiku-5-5';
+  if (personal) { h = await KBX(h, b, env, true); h.model = env.EN_MODEL || cheap; }
+  else { h.system = en ? ENG : GEN; h.model = cheap; h.max_tokens = en ? 400 : 300; }
+  const key = (env.KB && h.messages.length === 1) ? await ckey(en, q) : null;
+  return { h, key, personal };
 }
 
 
@@ -189,10 +210,16 @@ export default {
     const areq = toAnthropic(body, env);
     if (!areq.messages.length) return oaError('No user message in request', 400);
 
+    const P = await PLAN(areq, body, env);
+    last.personal = P.personal; last.model = P.h.model;
+    if (P.key) {
+      const hit = await env.KB.get(P.key).catch(() => null);
+      if (hit) { last.ok = true; last.cache = 'hit'; const cid = 'chatcmpl-c' + Date.now(); return body.stream ? sse(cid, P.h.model, hit) : json({ id: cid, object: 'chat.completion', created: Math.floor(Date.now() / 1000), model: P.h.model, choices: [{ index: 0, message: { role: 'assistant', content: hit }, finish_reason: 'stop' }], usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 } }); }
+    }
     const r = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'x-api-key': isKey ? token : env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-      body: JSON.stringify(await KBX(areq, body, env)),
+      body: JSON.stringify(P.h),
     });
     const data = await r.json().catch(() => ({}));
     if (!r.ok) {
@@ -202,8 +229,9 @@ export default {
     }
     const text = (data.content || []).filter(b => b.type === 'text').map(b => b.text).join('').trim();
     last.ok = true; last.replyPreview = text.slice(0, 120);
+    if (P.key && text) { last.cache = 'stored'; try { await env.KB.put(P.key, text, { expirationTtl: 2592000 }); } catch {} }
     const id = 'chatcmpl-' + (data.id || Date.now());
-    const model = areq.model;
+    const model = P.h.model;
     if (body.stream) return sse(id, model, text);
     return json({
       id, object: 'chat.completion', created: Math.floor(Date.now() / 1000), model,

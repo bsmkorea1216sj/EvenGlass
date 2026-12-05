@@ -1,4 +1,4 @@
-# EvenGlass — Live Japanese→Korean Camera Translation + Reply Assistant — Progress (2026-11-25)
+# PersonaLens — Live Japanese→Korean Camera Translation + Reply Assistant — Progress (2026-11-25)
 
 ## Goal
 A Samsung Galaxy app that translates Japanese seen through the camera into Korean in real time, plus a presentation prompter. Later, show the translation on Even Realities G2 glasses.
@@ -13,10 +13,10 @@ A Samsung Galaxy app that translates Japanese seen through the camera into Korea
 - `PrompterActivity.kt`: the existing `assets/prompter.html` in a WebView; its "← 메인" button returns to the camera screen.
 - APK is ~53 MB because the OCR model and native libraries are bundled.
 
-## Camera app: EvenGlass 0.5.1 (`app/` module)
+## Camera app: PersonaLens 0.5.1 (`app/` module)
 - versionCode 7; versionName 0.5.1. Same as 0.4.0 functionally; the [대화 도우미] screen added in 0.5.0 was moved out to the separate app below. GeminiClient keeps the 0.5.0 refactor (shared `generateJson`).
 
-## Separate app: EvenGlass 자동번역 0.6.0 (`autotranslate/` module)
+## Separate app: PersonaLens 자동번역 0.6.0 (`autotranslate/` module)
 - **0.6.0 (versionCode 8): personal data read automatically from a phone folder; Gemini by default.**
   - Owner keeps personal files in **Download/개인정보** on the phone. The folder is chosen once with the system folder picker (`OpenDocumentTree`, initial URI `primary:Download/개인정보`); the read permission is persisted (`takePersistableUriPermission`), so app updates don't need re-picking (an uninstall does).
   - On every app start (`onStart`) the folder is listed; if any file was added/changed/removed (signature of name+size+date), it is re-read and merged into app-private `files/persona_user/` (`PersonalFolder.kt`). Supported: persona bundle `*.json`, `*.jsonl` pairs/cards, `*.txt`/`*.md` notes (one card per paragraph; `style`/`말투` files → tone), `*.pdf` (Gemini reads it once into ≤20 fact cards with a 120 s timeout; cached by name/size/date in `files/persona_cache/`). The status line reports files, cards, answers, PDFs read and files that failed.
@@ -53,7 +53,7 @@ A Samsung Galaxy app that translates Japanese seen through the camera into Korea
   - History keeps the last two records in memory so late replies/corrections still apply; several my-reply chunks are joined; `my_reply_source` = manual / auto-match / corrected.
   - Not done (possible next steps): voice-based speaker identification (Android's SpeechRecognizer doesn't expose audio, would need own AudioRecord + a speaker-embedding model) and loudness-based detection (phone near my mouth → louder; needs calibration).
 - 0.1.0: first separate release.
-- Conversation auto-translation + reply suggestions is a **separate app** from the camera translator: module `:autotranslate`, applicationId `kr.bsm.evenglass.autotranslate`, label "EvenGlass 자동번역", versionCode 1 / 0.1.0, its own launcher icon (green speech bubble "EN"). Installs side by side with EvenGlass. It first shipped inside EvenGlass 0.5.0 as a [대화 도우미] screen; moved out in camera app 0.5.1 because the purposes differ.
+- Conversation auto-translation + reply suggestions is a **separate app** from the camera translator: module `:autotranslate`, applicationId `kr.bsm.evenglass.autotranslate`, label "PersonaLens 자동번역", versionCode 1 / 0.1.0, its own launcher icon (green speech bubble "EN"). Installs side by side with PersonaLens. It first shipped inside PersonaLens 0.5.0 as a [대화 도우미] screen; moved out in camera app 0.5.1 because the purposes differ.
 - Default recognition language **English (en-US)**; language ID can still detect ja/zh/ko. Input is the **phone's microphone** via Android speech recognition (no G2).
 - Its own ⚙ 설정: Gemini API key (password field, private prefs, FLAG_SECURE) + model + connection test, recognition language, [기록 내보내기]. The key must be entered separately from the camera app (separate app sandbox).
 - Architecture: `docs/ARCHITECTURE_reply_assist.md` (from the 2026-11-25 mail, with an implementation table).
@@ -84,12 +84,12 @@ A Samsung Galaxy app that translates Japanese seen through the camera into Korea
 
 ## Build and release
 - `.github/workflows/build-apk.yml`: on push, Gradle 8.9 / AGP 8.5.2 / Kotlin 1.9.24 builds `assembleRelease`, then uber-apk-signer 1.3.0 debug-signs it. This is the same debug certificate as every earlier build (SHA-256 1E:08:A9:…:59:53), so new builds install over the old app.
-- Both modules are built and debug-signed; on `main`, `EvenGlass.apk` and `EvenGlass-AutoTranslate.apk` are published to a GitHub Release tagged `v<versionName>-build<run>`.
+- Both modules are built and debug-signed; on `main`, `PersonaLens.apk` and `PersonaLens-AutoTranslate.apk` are published to a GitHub Release tagged `v<versionName>-build<run>`.
 - If the Gradle step fails, the key error lines are posted as a job annotation (readable via the public check-runs API).
 
 ## How to install
-- Fixed link to the latest camera app: https://github.com/bsmkorea1216sj/EvenGlass/releases/latest/download/EvenGlass.apk
-- Fixed link to the latest EvenGlass 자동번역: https://github.com/bsmkorea1216sj/EvenGlass/releases/latest/download/EvenGlass-AutoTranslate.apk
+- Fixed link to the latest camera app: https://github.com/bsmkorea1216sj/EvenGlass/releases/latest/download/PersonaLens.apk
+- Fixed link to the latest PersonaLens 자동번역: https://github.com/bsmkorea1216sj/EvenGlass/releases/latest/download/PersonaLens-AutoTranslate.apk
 - Allow "install unknown apps"; Play Protect may warn about a debug-signed app — choose install anyway.
 
 ## Status
@@ -100,8 +100,8 @@ A Samsung Galaxy app that translates Japanese seen through the camera into Korea
 - 자동번역 0.4.0 build succeeded on the first try (Actions run 45667713990, release v0.5.1-build12; APK ≈ 45 MB with the Anthropic SDK). Not yet tested on a device.
 - 자동번역 0.3.0 build succeeded (Actions run 45665096057, release v0.5.1-build11). Not yet tested on a device.
 - 자동번역 0.2.0 build succeeded (Actions run 45663809086). Not yet tested on a device.
-- Two-app build succeeded (Actions run 45662252734 → release v0.5.1-build9: EvenGlass.apk ≈ 53 MB, EvenGlass-AutoTranslate.apk ≈ 34 MB). Not yet tested on a device.
-- 0.5.0 build succeeded on the first try (Actions run 45660726560 → release v0.5.0-build7, EvenGlass.apk ≈ 55 MB). Not yet tested on a real Galaxy device (speech recognition, latency, suggestion quality).
+- Two-app build succeeded (Actions run 45662252734 → release v0.5.1-build9: PersonaLens.apk ≈ 53 MB, PersonaLens-AutoTranslate.apk ≈ 34 MB). Not yet tested on a device.
+- 0.5.0 build succeeded on the first try (Actions run 45660726560 → release v0.5.0-build7, PersonaLens.apk ≈ 55 MB). Not yet tested on a real Galaxy device (speech recognition, latency, suggestion quality).
 - 0.4.0 source implementation; build and device verification pending.
 - 0.3.0 build succeeded (v0.3.0-build5). **Not yet tested on a real Galaxy device** (camera, OCR accuracy, translation quality, speed).
 
@@ -110,3 +110,8 @@ A Samsung Galaxy app that translates Japanese seen through the camera into Korea
 1. Test 0.4.0 on Galaxy: Gemini connection, live accuracy/latency, precision capture, gallery, and offline fallback.
 2. Optionally draw translations over the text on the camera image (Lens-style overlay).
 3. Investigate G2 SDK only after the phone app is stable.
+
+## 2026-12-05 — App renamed: EvenGlass → PersonaLens
+- Reason: on the Even Realities Discord (#dev-chat) a community member noted that Even does not approve app/plugin names that contain "Even". The user chose **PersonaLens**.
+- Changed: app display names (PersonaLens, PersonaLens 자동번역), page titles, docs, and the release APK file names (`PersonaLens.apk`, `PersonaLens-AutoTranslate.apk` from the next `main` build).
+- Kept on purpose (internal, renaming would break installs or links): applicationId `kr.bsm.evenglass*` (so existing installs update in place), the GitHub repository name, the G drive folder `앱개발\EvenGlass` and `%USERPROFILE%\Projects\EvenGlass`.

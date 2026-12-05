@@ -1,6 +1,6 @@
-# EvenGlass G2 대화 답변 추천 시스템 아키텍처 (초안)
+# PersonaLens G2 대화 답변 추천 시스템 아키텍처 (초안)
 
-> 출처: 2026-11-25 메일 「[EvenGlass] G2 대화 답변 추천 시스템 아키텍처」를 정리. 맨 끝에 0.5.0 프로토타입 구현 현황을 덧붙였다.
+> 출처: 2026-11-25 메일 「[PersonaLens] G2 대화 답변 추천 시스템 아키텍처」를 정리. 맨 끝에 0.5.0 프로토타입 구현 현황을 덧붙였다.
 
 ## 1. 목표
 - 외국인이 말하면 G2 안경이 언어를 자동 감지해 번역을 보여준다.
@@ -60,7 +60,7 @@
 
 ## 부록: 휴대폰 단독 프로토타입 구현 현황
 
-별도 앱 **EvenGlass 자동번역** (`autotranslate/` 모듈, applicationId `kr.bsm.evenglass.autotranslate`, 0.6.0). 처음에는 카메라 번역 앱 EvenGlass 0.5.0 안의 [대화 도우미] 화면이었으나, 카메라 앱과 용도가 달라 분리했다. 인식 언어 기본값은 영어(en-US), 입력은 휴대폰 마이크. 아래 파일은 `autotranslate/src/main/java/kr/bsm/evenglass/autotranslate/` 기준.
+별도 앱 **PersonaLens 자동번역** (`autotranslate/` 모듈, applicationId `kr.bsm.evenglass.autotranslate`, 0.6.0). 처음에는 카메라 번역 앱 PersonaLens 0.5.0 안의 [대화 도우미] 화면이었으나, 카메라 앱과 용도가 달라 분리했다. 인식 언어 기본값은 영어(en-US), 입력은 휴대폰 마이크. 아래 파일은 `autotranslate/src/main/java/kr/bsm/evenglass/autotranslate/` 기준.
 | 설계 항목 | 0.5.0 구현 | 파일 |
 |---|---|---|
 | 입력부 | G2 대신 Android `SpeechRecognizer` 연속 인식(부분 결과), 부분 결과가 1.2초 멈추면 한 발화로 확정. 상대 언어 en-US(기본)/ja-JP/zh-CN/ru-RU/ko-KR 선택. 테스트용 텍스트 입력창 | `MainActivity.kt` |

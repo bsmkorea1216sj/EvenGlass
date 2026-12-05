@@ -3,7 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// "EvenGlass 자동번역": conversation auto-translation + reply suggestions (phone mic).
+// "PersonaLens 자동번역": conversation auto-translation + reply suggestions (phone mic).
 // Separate app from the camera translator (different applicationId, installs side by side).
 android {
     namespace = "kr.bsm.evenglass.autotranslate"

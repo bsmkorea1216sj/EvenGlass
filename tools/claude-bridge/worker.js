@@ -15,6 +15,10 @@
 // Troubleshooting:  open https://<worker-url>/debug?token=<G2_TOKEN> in a browser to see the last request.
 
 let last = { note: 'no request yet' };
+// English question -> two suggested English answers (user's voice, from PROFILE) + Korean translation.
+function EN(b) { const u = (b.messages || []).filter(m => m.role === 'user').pop(); const c = u && u.content; const s = typeof c === 'string' ? c : Array.isArray(c) ? c.map(p => p.text || '').join(' ') : ''; return /[A-Za-z]{3}/.test(s) && !/[\uAC00-\uD7A3]/.test(s); }
+const ENP = 'The user message is an English question that someone just asked the glasses wearer (Kim Sung-Jin). Using his background above, write exactly two different short answers he could say back, in natural spoken English, first person, 1-2 sentences each. Plain text only, no markdown, exactly this format:\nA1: <English answer>\n\uD55C: <Korean translation>\nA2: <English answer>\n\uD55C: <Korean translation>';
+
 
 // Numbered routing to laptop Claude Code sessions via Even Terminal ("1. ..." -> session [1]).
 // Needs ET_URL (Tailscale Funnel URL of the laptop) and ET_TOKEN (Even Terminal token).

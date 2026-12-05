@@ -41,3 +41,11 @@
 - 910cbf8 AWS 설치 스크립트 build-essential 추가
 - Q/한/A/한 형식 + 읽기 간격, 한 화면 레이아웃, worker.min.js
 - e22e75e AWS → Cloudflare 직접 배포(cf-deploy-setup.sh)
+
+## 2026-12-05 late / 12-06 — answers, cost, G2 mini app
+- Bridge: model for answers about the wearer = Sonnet on first ask, then cached; "다시" auto-regenerate removed (wrong answers are fixed by editing KV directly, no API cost).
+- Prompt: answer the exact topic asked (business -> company career); wearer is a professor candidate (why-join = university).
+- KV `faq`: 51 prepared professor-interview cards (personal data, kept out of the repo). Keyword match serves a card with no model call; card stored under a content-hashed `fq:` key so edits show immediately despite KV's 60 s read cache. `lastcard` (echo guard, 10 min) must be cleared after editing a card that was just shown.
+- Deployed versions: 71be666c, f5fba500, 104f28cd, db610512, 429d7cde, bb5dafac (current).
+- PersonaLens G2 0.2.0 (evenhub-chat/): Even Hub mini app — hold ring/temple to ask (glasses mic PCM -> Gemini transcript -> bridge), answer stays until next question, swipe paging, phone log + text/phone-mic input. Keys stored only on the phone.
+- Hosted for QR testing at https://bsmkorea1216sj.github.io/EvenGlass/g2app/ (main, g2app/). Not yet verified on hardware: PCM format (assumed 16 kHz s16 mono), ring long-press events.

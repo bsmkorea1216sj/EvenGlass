@@ -3,7 +3,7 @@
 // Anthropic Messages API. Any model name the Even app sends is replaced with MODEL.
 //
 // Secrets / variables (Cloudflare: Worker > Settings > Variables and Secrets):
-//   ANTHROPIC_API_KEY  (secret)  Claude Console API key, starts with sk-ant-api03-
+//   ANTHROPIC_API_KEY  (secret)  Claude API key (optional if the Even app token itself is an sk-ant- key)
 //   G2_TOKEN           (secret)  any password you choose; put the same value in the Even app "token"
 //   MODEL              (optional) default claude-sonnet-5-5 (cheaper: claude-haiku-5-5)
 //   MAX_TOKENS         (optional) default 600
@@ -74,7 +74,9 @@ export default {
     if (req.method === 'OPTIONS') return new Response(null, { headers: cors });
 
     const token = tokenFrom(req, url);
-    const authed = env.G2_TOKEN && token === env.G2_TOKEN;
+    // A Claude API key typed straight into the Even app token field is used as-is.
+    const isKey = token.startsWith('sk-ant-');
+    const authed = isKey || (env.G2_TOKEN && token === env.G2_TOKEN);
 
     if (url.pathname.endsWith('/debug')) {
       if (!authed) return oaError('Wrong or missing token', 401, 'authentication_error');
@@ -96,14 +98,14 @@ export default {
 
     if (!env.G2_TOKEN) return oaError('Bridge not configured: add the G2_TOKEN secret', 500, 'server_error');
     if (!authed) return oaError('Wrong or missing token (Even app token must equal G2_TOKEN)', 401, 'authentication_error');
-    if (!env.ANTHROPIC_API_KEY) return oaError('Bridge not configured: add the ANTHROPIC_API_KEY secret', 500, 'server_error');
+    if (!env.ANTHROPIC_API_KEY && !isKey) return oaError('Bridge not configured: add the ANTHROPIC_API_KEY secret', 500, 'server_error');
 
     const areq = toAnthropic(body, env);
     if (!areq.messages.length) return oaError('No user message in request', 400);
 
     const r = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
-      headers: { 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+      headers: { 'x-api-key': isKey ? token : env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
       body: JSON.stringify(areq),
     });
     const data = await r.json().catch(() => ({}));

@@ -37,7 +37,7 @@ async function KBX(h, b, env, any) {
 // Reading pace: a new answer is held until the previous one has had time to be read (PACE_MS_PER_CHAR, default 45 ms/char,
 // minimum 3 s, capped by PACE_MAX_MS, default 15 s). Say "다음"/"next" before a question to skip the wait.
 const PERS = /\b(you|your|yours|yourself)\b|당신|교수님|본인|김성진|경력|이력|학력|논문|연구|강의|경험|강점|약점|목표|계획|동기|지원|소개|프로젝트|내 |나의|저는|제 /i;
-const FMT = 'Output exactly 4 lines, plain text, no markdown, nothing else:\nQ: <what was asked, as a short English question of at most 12 words>\n한: <Korean translation of that short English question>\nA: <predicted answer in natural spoken English, 1-2 sentences>\n한: <Korean translation of that answer>';
+const FMT = 'The answer is shown on small smart-glasses that fit about 6 short lines with no scrolling, so keep every line very short. Output exactly 4 lines, plain text, no markdown, no blank lines, nothing else:\nQ: <what was asked, as a short English question of at most 8 words>\n한: <short Korean translation of that question>\nA: <predicted answer in natural spoken English, one sentence of at most 15 words>\n한: <short Korean translation of that answer>';
 const QP = 'The user message is a question (English or Korean) that someone just asked the glasses wearer, Kim Sung-Jin. Using his background above, predict how he would answer, first person. ' + FMT;
 const QG = 'The user message is a question (English or Korean) that someone just asked the glasses wearer. Give an accurate, brief answer he could say. ' + FMT;
 async function ckey(q) {
@@ -54,7 +54,7 @@ async function PLAN(h, b, env) {
   h.system = personal ? QP : QG;
   if (personal) h = await KBX(h, b, env, true);
   h.model = personal ? (env.EN_MODEL || cheap) : cheap;
-  h.max_tokens = 500;
+  h.max_tokens = 250;
   const key = (env.KB && h.messages.length === 1) ? await ckey(q) : null;
   return { h, key, personal, skip };
 }

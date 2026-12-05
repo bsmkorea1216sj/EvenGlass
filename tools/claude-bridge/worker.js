@@ -26,32 +26,51 @@ async function KBX(h, b, env, any) {
   try { if (KBC === null) KBC = (await env.KB.get('en')) || ''; } catch { KBC = ''; }
   if (!KBC) return h;
   h.system = [{ type: 'text', text: KBC, cache_control: { type: 'ephemeral' } }, { type: 'text', text: h.system }];
-  h.max_tokens = 700;
-  if (env.EN_MODEL) h.model = env.EN_MODEL;
+    if (env.EN_MODEL) h.model = env.EN_MODEL;
   return h;
 }
 
+// Interview mode (every Even AI question except "1. ..." routing):
+//   Q: short English question / 한: its Korean / A: predicted English answer / 한: its Korean.
 // Cost saver: personal questions -> knowledge base (KV "en", prompt-cached); general questions -> no KB, no PROFILE.
-// Both use the cheap model (CHEAP_MODEL, default claude-haiku-5-5). Single-turn answers are cached in KV for 30 days,
-// so a repeated question costs nothing.
-const PERS = /\b(you|your|yours|yourself)\b|당신|교수님|본인|김성진|경력|이력|학력|논문|연구|강의|경험|내 |나의|저는|제 /i;
-const ENG = 'The user message is an English question someone just asked the glasses wearer. Write exactly two different short answers he could say back, in natural spoken English, 1-2 sentences each. Plain text only, exactly this format:\nA1: <English answer>\n한: <Korean translation>\nA2: <English answer>\n한: <Korean translation>';
-const GEN = 'You are answering through Even Realities G2 smart glasses. Reply briefly in plain text (no markdown), in the language of the question, 2-3 short sentences.';
-async function ckey(en, q) {
+// Cheap model by default (CHEAP_MODEL, default claude-haiku-5-5). Single-turn answers cached in KV for 30 days.
+// Reading pace: a new answer is held until the previous one has had time to be read (PACE_MS_PER_CHAR, default 45 ms/char,
+// minimum 3 s, capped by PACE_MAX_MS, default 15 s). Say "다음"/"next" before a question to skip the wait.
+const PERS = /\b(you|your|yours|yourself)\b|당신|교수님|본인|김성진|경력|이력|학력|논문|연구|강의|경험|강점|약점|목표|계획|동기|지원|소개|프로젝트|내 |나의|저는|제 /i;
+const FMT = 'Output exactly 4 lines, plain text, no markdown, nothing else:\nQ: <what was asked, as a short English question of at most 12 words>\n한: <Korean translation of that short English question>\nA: <predicted answer in natural spoken English, 1-2 sentences>\n한: <Korean translation of that answer>';
+const QP = 'The user message is a question (English or Korean) that someone just asked the glasses wearer, Kim Sung-Jin. Using his background above, predict how he would answer, first person. ' + FMT;
+const QG = 'The user message is a question (English or Korean) that someone just asked the glasses wearer. Give an accurate, brief answer he could say. ' + FMT;
+async function ckey(q) {
   const n = q.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
   const d = await crypto.subtle.digest('SHA-1', new TextEncoder().encode(n));
-  return 'c:' + (en ? 'en:' : 'xx:') + [...new Uint8Array(d)].map(x => x.toString(16).padStart(2, '0')).join('');
+  return 'c2:' + [...new Uint8Array(d)].map(x => x.toString(16).padStart(2, '0')).join('');
 }
 async function PLAN(h, b, env) {
-  const q = h.messages[h.messages.length - 1].content;
-  const en = EN(b), personal = PERS.test(q);
+  let q = h.messages[h.messages.length - 1].content;
+  const skip = /^\s*(다음|next)\s*[.,:!]?\s*/i.test(q);
+  if (skip) { q = q.replace(/^\s*(다음|next)\s*[.,:!]?\s*/i, '') || q; h.messages[h.messages.length - 1].content = q; }
+  const personal = PERS.test(q);
   const cheap = env.CHEAP_MODEL || 'claude-haiku-5-5';
-  if (personal) { h = await KBX(h, b, env, true); h.model = env.EN_MODEL || cheap; }
-  else { h.system = en ? ENG : GEN; h.model = cheap; h.max_tokens = en ? 400 : 300; }
-  const key = (env.KB && h.messages.length === 1) ? await ckey(en, q) : null;
-  return { h, key, personal };
+  h.system = personal ? QP : QG;
+  if (personal) h = await KBX(h, b, env, true);
+  h.model = personal ? (env.EN_MODEL || cheap) : cheap;
+  h.max_tokens = 500;
+  const key = (env.KB && h.messages.length === 1) ? await ckey(q) : null;
+  return { h, key, personal, skip };
 }
-
+// Reading pace (kept in memory and in KV so it works across Cloudflare instances).
+let PACE = 0;
+async function paceWait(env, skip) {
+  let until = PACE;
+  if (env.KB) { try { until = Math.max(until, Number(await env.KB.get('pace')) || 0); } catch {} }
+  const wait = until - Date.now();
+  if (!skip && wait > 0) await new Promise(r => setTimeout(r, Math.min(wait, Number(env.PACE_MAX_MS || 15000))));
+}
+async function paceSet(env, text) {
+  const ms = Math.max(3000, Math.min(Number(env.PACE_MAX_MS || 15000), text.length * Number(env.PACE_MS_PER_CHAR || 45)));
+  PACE = Date.now() + ms;
+  if (env.KB) { try { await env.KB.put('pace', String(PACE), { expirationTtl: 60 }); } catch {} }
+}
 
 // Numbered routing to laptop Claude Code sessions via Even Terminal ("1. ..." -> session [1]).
 // Needs ET_URL (Tailscale Funnel URL of the laptop) and ET_TOKEN (Even Terminal token).
@@ -214,8 +233,9 @@ export default {
     last.personal = P.personal; last.model = P.h.model;
     if (P.key) {
       const hit = await env.KB.get(P.key).catch(() => null);
-      if (hit) { last.ok = true; last.cache = 'hit'; const cid = 'chatcmpl-c' + Date.now(); return body.stream ? sse(cid, P.h.model, hit) : json({ id: cid, object: 'chat.completion', created: Math.floor(Date.now() / 1000), model: P.h.model, choices: [{ index: 0, message: { role: 'assistant', content: hit }, finish_reason: 'stop' }], usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 } }); }
+      if (hit) { await paceWait(env, P.skip); await paceSet(env, hit); last.ok = true; last.cache = 'hit'; const cid = 'chatcmpl-c' + Date.now(); return body.stream ? sse(cid, P.h.model, hit) : json({ id: cid, object: 'chat.completion', created: Math.floor(Date.now() / 1000), model: P.h.model, choices: [{ index: 0, message: { role: 'assistant', content: hit }, finish_reason: 'stop' }], usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 } }); }
     }
+    const pw = paceWait(env, P.skip);
     const r = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'x-api-key': isKey ? token : env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
@@ -228,6 +248,7 @@ export default {
       return oaError('Claude: ' + msg, r.status === 401 ? 401 : 502, 'upstream_error');
     }
     const text = (data.content || []).filter(b => b.type === 'text').map(b => b.text).join('').trim();
+    await pw; await paceSet(env, text);
     last.ok = true; last.replyPreview = text.slice(0, 120);
     if (P.key && text) { last.cache = 'stored'; try { await env.KB.put(P.key, text, { expirationTtl: 2592000 }); } catch {} }
     const id = 'chatcmpl-' + (data.id || Date.now());

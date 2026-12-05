@@ -62,7 +62,7 @@ async function PLAN(h, b, env) {
   if (personal) h = await KBX(h, b, env, true);
   // Questions about the wearer: the first answer is written by the better model and saved;
   // the same (or a similar) question later reuses the saved answer for free.
-  h.model = personal ? (env.EN_MODEL || env.FIRST_MODEL || 'claude-sonnet-5-5') : cheap;
+  h.model = personal ? (env.EN_MODEL || env.FIRST_MODEL || 'claude-haiku-5-5') : cheap;
   h.max_tokens = 1200; // model may spend tokens before text; a small cap gave empty answers
   const key = (env.KB && h.messages.length === 1) ? await ckey(q) : null;
   // Pre-written interview answers (KV "faq": [["variant|variant", "line~line~line~line"], ...]).

@@ -67,3 +67,12 @@ Fixing a wrong answer: edit the card in KV `faq` (or delete/edit the `c5:` entry
 
 ## 4. Deploy history (this session)
 71be666c → f5fba500 → 104f28cd → db610512 → 429d7cde (faq cards) → bb5dafac (fq: keys) → 121b6408 → 58687ae1 (flash-lite) → f3c8670f (Haiku first answers) → d417e92b (stricter match) → **133d5fc1** (asked question shown on near matches).
+
+## 2026-12-06 오후: 학교별 카드 + 한국어 질문 (배포 821ed448)
+- 한국어 질문도 준비된 카드와 매칭: 카드 변형어에 한국어 키워드(조사 뺀 어간)를 넣고, 조각이 모두 질문에 들어 있으면 일치, 글자 수가 가장 긴 변형이 이김.
+- 한국어로 매칭되면 화면은 2줄: `[Q] 실제 질문` / `[A] 한국어 답`. 매칭 안 되면 Claude가 면접 답변 형식(2줄)으로 생성.
+- KV `school`: 지원 학교·직위 요약(영문). 개인 질문에 답할 때 시스템 프롬프트에 붙여 그 학교가 듣고 싶은 방향으로 답하게 함.
+- 한국어 캐시는 `k6:` 접두사(예전 한국어 답과 형식이 달라 분리).
+- 학교 전환 방법(로컬, 개인 데이터라 저장소에 올리지 않음): `/home/claude/faq/school_<학교>.py` 작성 → `python3 build.py <학교>` → `faq_build.json`을 KV `faq`에, 학교 요약을 KV `school`에 붙여 넣기.
+- 현재 설정: 한성대 IT공과대학 컴퓨터공학부 웹공학트랙, 교육전담 교수 (카드 59개).
+- 업로드 요령: 큰 값은 Google Docs에 올린 뒤 문서에서 Ctrl+A·Ctrl+C → KV 편집창 Ctrl+V. 워커 코드는 GitHub raw에서 받아 페이지 버튼으로 클립보드 복사 → 편집기 Ctrl+A·Ctrl+V → Deploy.

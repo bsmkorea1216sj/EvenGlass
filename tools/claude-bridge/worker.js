@@ -36,10 +36,10 @@ async function KBX(h, b, env, any) {
 // Cheap model by default (CHEAP_MODEL, default claude-haiku-5-5). Single-turn answers cached in KV for 30 days.
 // Reading pace: a new answer is held until the previous one has had time to be read (PACE_MS_PER_CHAR, default 45 ms/char,
 // minimum 3 s, capped by PACE_MAX_MS, default 15 s). Say "다음"/"next" before a question to skip the wait.
-const PERS = /\b(you|your|yours|yourself)\b|당신|교수님|본인|김성진|경력|이력|학력|논문|연구|강의|경험|강점|약점|목표|계획|동기|지원|소개|프로젝트|내 |나의|저는|제 /i;
+const PERS = /\b(you|your|yours|yourself)\b|당신|교수님|본인|김성진|경력|이력|학력|논문|연구|강의|경험|강점|약점|목표|계획|동기|지원|소개|프로젝트|내 |나의|저는|제 |하시|하실|기여|우리 학교|우리 대학|학과|학생|수업|교육|채용|면접|철학|과목/i;
 const FMT = 'The answer is shown on small smart-glasses that fit about 6 short lines with no scrolling, so keep every line short. Output exactly 4 lines, plain text, no markdown, no blank lines, nothing else:\n[Q] <what was asked, as a short English question of at most 10 words>\n[Q] <Korean translation of that question>\n[A] <the answer he could say, in natural spoken English, one or two short sentences, at most 20 words>\n[A] <Korean translation of that answer>';
 const GEN = 'You are answering through Even Realities G2 smart glasses. Reply in Korean, plain text (no markdown), 2-3 short sentences.';
-const KOP = 'The user is Kim Sung-Jin, the glasses wearer, asking about himself. Using his background above, reply in Korean, plain text (no markdown), 2-3 short sentences.';
+const KOP = 'The user message is a Korean question that an interviewer just asked the glasses wearer, Kim Sung-Jin, in his university faculty interview. Using his background (and the target position, if given) above, write what he could say back: first person, natural spoken Korean, aimed at what the interviewer wants to hear. Use only facts in his background; never invent papers, projects or numbers. Output exactly 2 lines, plain text, no markdown:\n[Q] <question in Korean, at most 25 characters>\n[A] <answer, at most 2 short sentences, at most 70 characters>';
 const QP = 'The user message is a question (English or Korean) that someone just asked the glasses wearer, Kim Sung-Jin. Using his background above, predict how he would answer, first person. He is applying for a university professor (faculty) position, not a company job: for why-join, motivation, goal or fit questions, treat "company" or "organization" as the university and answer as a professor candidate who brings real industry experience to students and research. Answer exactly the topic asked: for business, company, career-at-work or industry questions, use his company and industry career (CEO, broadcasting/telecom work), not teaching. Use only facts stated in his background; never invent research topics, projects, papers, companies or numbers that are not there. If the background does not cover it, give a short, honest, general answer. ' + FMT;
 const QG = 'The user message is a question (English or Korean) that someone just asked the glasses wearer. Give an accurate, brief answer he could say. ' + FMT;
 async function ckey(q) {
@@ -64,19 +64,32 @@ async function PLAN(h, b, env) {
   // the same (or a similar) question later reuses the saved answer for free.
   h.model = personal ? (env.EN_MODEL || env.FIRST_MODEL || 'claude-haiku-5-5') : cheap;
   h.max_tokens = 1200; // model may spend tokens before text; a small cap gave empty answers
-  const key = (env.KB && h.messages.length === 1) ? await ckey(q) : null;
+  let key = (env.KB && h.messages.length === 1) ? await ckey(q) : null;
+  if (key && !en) key = 'k6' + key.slice(2);
+  // Target position (KV "school") so answers fit what this university wants to hear.
+  if (personal && env.KB) try { const sc = await env.KB.get('school'); if (sc) { if (typeof h.system === 'string') h.system += '\n\nTarget position: ' + sc; else h.system.push({ type: 'text', text: 'Target position: ' + sc }); } } catch {}
   // Pre-written interview answers (KV "faq": [["variant|variant", "line~line~line~line"], ...]).
   // A close match is copied into this question's cache slot, so no model call is made.
   let fk = null; // card-specific key: a fresh key avoids KV's 60 s read cache serving an older answer
-  if (en && key && env.KB) try {
+  if (key && env.KB) try {
     const FQ = await env.KB.get('faq', 'json');
     if (FQ) {
-      const SW = new Set('you our the and are how why who for was can did has his her its any what your would with have about that this there from they which could should tell please does when where were will into more most also just like make made than them then'.split(' '));
-      const W = x => new Set((String(x).toLowerCase().match(/[a-z]+/g) || []).filter(w => w.length > 2 && !SW.has(w)));
-      const qa = W(q); let bc = null, bs = 0, bx = false;
-      for (const f of FQ) for (const v of f[0].split('|')) { const tb = W(v); let k = 0; for (const w of tb) if (qa.has(w)) k++; const sc = tb.size && k ? k / tb.size + 0.05 * k : 0; if (k / Math.max(qa.size, 1) >= 0.5 && sc > bs) { bs = sc; bc = f[1]; bx = k === qa.size && k === tb.size; } }
-      if (bs >= 0.65 && bc) { if (!bx) bc = bc.replace(/^[^~]*~[^~]*/, '[Q] ' + String(q).trim().slice(0, 90)); // near match: show the question actually asked
-        fk = 'fq:' + [...bc].reduce((x, ch) => (x * 31 + ch.charCodeAt(0)) >>> 0, 7).toString(36); await env.KB.put(fk, bc.replace(/~/g, '\n')); }
+      let bc = null, ok = false;
+      if (en) {
+        const SW = new Set('you our the and are how why who for was can did has his her its any what your would with have about that this there from they which could should tell please does when where were will into more most also just like make made than them then'.split(' '));
+        const W = x => new Set((String(x).toLowerCase().match(/[a-z]+/g) || []).filter(w => w.length > 2 && !SW.has(w)));
+        const qa = W(q); let bs = 0, bx = false;
+        for (const f of FQ) for (const v of f[0].split('|')) { const tb = W(v); let k = 0; for (const w of tb) if (qa.has(w)) k++; const sc = tb.size && k ? k / tb.size + 0.05 * k : 0; if (k / Math.max(qa.size, 1) >= 0.5 && sc > bs) { bs = sc; bc = f[1]; bx = k === qa.size && k === tb.size; } }
+        ok = bs >= 0.65 && !!bc;
+        if (ok && !bx) bc = bc.replace(/^[^~]*~[^~]*/, '[Q] ' + String(q).trim().slice(0, 90)); // near match: show the question actually asked
+      } else {
+        // Korean: every space-separated piece of a variant must appear in the question (spaces removed); longest wins.
+        const qn = String(q).toLowerCase().replace(/\s+/g, ''); let bs = 0;
+        for (const f of FQ) for (const v of f[0].split('|')) { const t = v.toLowerCase().split(' ').filter(Boolean); if (t.length && t.every(w => qn.includes(w))) { const sc = t.join('').length; if (sc > bs) { bs = sc; bc = f[1]; } } }
+        ok = bs >= 2 && !!bc;
+        if (ok) { const L = bc.split('~'); bc = '[Q] ' + String(q).trim().slice(0, 40) + '~' + (L[3] || L[L.length - 1]); }
+      }
+      if (ok) { fk = 'fq:' + [...bc].reduce((x, ch) => (x * 31 + ch.charCodeAt(0)) >>> 0, 7).toString(36); await env.KB.put(fk, bc.replace(/~/g, '\n')); }
     }
   } catch {}
   return { h, key: fk || key, personal, skip, en };

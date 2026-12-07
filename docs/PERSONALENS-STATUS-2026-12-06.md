@@ -76,3 +76,8 @@ Fixing a wrong answer: edit the card in KV `faq` (or delete/edit the `c5:` entry
 - 학교 전환 방법(로컬, 개인 데이터라 저장소에 올리지 않음): `/home/claude/faq/school_<학교>.py` 작성 → `python3 build.py <학교>` → `faq_build.json`을 KV `faq`에, 학교 요약을 KV `school`에 붙여 넣기.
 - 현재 설정: 한성대 IT공과대학 컴퓨터공학부 웹공학트랙, 교육전담 교수 (카드 59개).
 - 업로드 요령: 큰 값은 Google Docs에 올린 뒤 문서에서 Ctrl+A·Ctrl+C → KV 편집창 Ctrl+V. 워커 코드는 GitHub raw에서 받아 페이지 버튼으로 클립보드 복사 → 편집기 Ctrl+A·Ctrl+V → Deploy.
+
+## 2026-12-07: 실시간 질문 → Gemini + 구글 검색 (배포 2603b032)
+- 날씨·기온·미세먼지·주가·코스피·나스닥·환율·뉴스·실시간·"제미나이/구글" 등이 들어간 질문은 Gemini(flash-lite)에 google_search 도구를 켜서 답함. 저장(캐시) 안 함. 지역이 없으면 부천 기준.
+- 한성대 카드 수정: 웹공학(에이전틱 AI 파이프라인), 비전공생, AI 시대 웹 개발자(과도기), RISE(3개 과제별 장문), 5년 목표(1·2/3·4/5년차 로드맵). 카드 본문에 `~` 금지(줄 구분자).
+- 한국어 변형어 추가: "5년", "라이즈 사업", "지역혁신" 등.

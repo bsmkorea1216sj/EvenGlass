@@ -36,6 +36,8 @@ async function KBX(h, b, env, any) {
 // Cheap model by default (CHEAP_MODEL, default claude-haiku-5-5). Single-turn answers cached in KV for 30 days.
 // Reading pace: a new answer is held until the previous one has had time to be read (PACE_MS_PER_CHAR, default 45 ms/char,
 // minimum 3 s, capped by PACE_MAX_MS, default 15 s). Say "다음"/"next" before a question to skip the wait.
+// Real-time questions (weather, stocks, news, or "ask Gemini/Google") go to Gemini with Google Search, never cached.
+const LIVE = /날씨|기온|강수|미세먼지|일기예보|주가|주식|코스피|코스닥|나스닥|환율|뉴스|속보|실시간|제미나이|제미니|구글|검색해|\b(weather|forecast|google|gemini|stock price|exchange rate|latest news)\b/i;
 const PERS = /\b(you|your|yours|yourself)\b|당신|교수님|본인|김성진|경력|이력|학력|논문|연구|강의|경험|강점|약점|목표|계획|동기|지원|소개|프로젝트|내 |나의|저는|제 |하시|하실|기여|우리 학교|우리 대학|학과|학생|수업|교육|채용|면접|철학|과목/i;
 const FMT = 'The answer is shown on small smart-glasses that fit about 6 short lines with no scrolling, so keep every line short. Output exactly 4 lines, plain text, no markdown, no blank lines, nothing else:\n[Q] <what was asked, as a short English question of at most 10 words>\n[Q] <Korean translation of that question>\n[A] <the answer he could say, in natural spoken English, one or two short sentences, at most 20 words>\n[A] <Korean translation of that answer>';
 const GEN = 'You are answering through Even Realities G2 smart glasses. Reply in Korean, plain text (no markdown), 2-3 short sentences.';
@@ -56,7 +58,8 @@ async function PLAN(h, b, env) {
   const en = EN(b);
   // English questions are asked TO the wearer, so always answer from his knowledge base (Claude);
   // only Korean general questions go to Gemini.
-  const personal = en || PERS.test(q);   // English question -> 4-line conversation card; Korean -> normal short AI answer
+  const live = LIVE.test(q);
+  const personal = !live && (en || PERS.test(q));   // English question -> 4-line conversation card; Korean -> normal short AI answer
   const cheap = env.CHEAP_MODEL || 'claude-haiku-5-5';
   h.system = en ? (personal ? QP : QG) : (personal ? KOP : GEN);
   if (personal) h = await KBX(h, b, env, true);
@@ -64,7 +67,7 @@ async function PLAN(h, b, env) {
   // the same (or a similar) question later reuses the saved answer for free.
   h.model = personal ? (env.EN_MODEL || env.FIRST_MODEL || 'claude-haiku-5-5') : cheap;
   h.max_tokens = 1200; // model may spend tokens before text; a small cap gave empty answers
-  let key = (env.KB && h.messages.length === 1) ? await ckey(q) : null;
+  let key = (env.KB && h.messages.length === 1 && !live) ? await ckey(q) : null;
   if (key && !en) key = 'k6' + key.slice(2);
   // Target position (KV "school") so answers fit what this university wants to hear.
   if (personal && env.KB) try { const sc = await env.KB.get('school'); if (sc) { if (typeof h.system === 'string') h.system += '\n\nTarget position: ' + sc; else h.system.push({ type: 'text', text: 'Target position: ' + sc }); } } catch {}
@@ -92,7 +95,7 @@ async function PLAN(h, b, env) {
       if (ok) { fk = 'fq:' + [...bc].reduce((x, ch) => (x * 31 + ch.charCodeAt(0)) >>> 0, 7).toString(36); await env.KB.put(fk, bc.replace(/~/g, '\n')); }
     }
   } catch {}
-  return { h, key: fk || key, personal, skip, en };
+  return { h, key: fk || key, personal, skip, en, live };
 }
 
 // Echo guard: while the wearer reads [A] aloud, the glasses hear it and send it as a new question.
@@ -107,14 +110,14 @@ function echoOf(card, q) { if (!card) return false; const qa = (card.text.match(
 
 // Gemini for general (non-personal) questions to save Claude API cost. Needs secret GEMINI_API_KEY.
 // Personal questions (resume/knowledge base) always stay on Claude. Any Gemini failure falls back to Claude.
-async function gemini(env, system, q) {
+async function gemini(env, system, q, live) {
   if (!env.GEMINI_API_KEY) return '';
   try {
     const m = env.GEMINI_MODEL || 'gemini-flash-lite-latest';
     const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + m + ':generateContent', {
       method: 'POST',
       headers: { 'x-goog-api-key': env.GEMINI_API_KEY, 'content-type': 'application/json' },
-      body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: q }] }], generationConfig: { maxOutputTokens: 1200 } }),
+      body: JSON.stringify(Object.assign({ systemInstruction: { parts: [{ text: live ? 'Search Google for current facts and answer briefly in the language of the question (Korean if Korean), plain text, 2-3 short sentences for a smart-glasses display. Now: ' + new Date().toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) + ' (Korea). If no place is named for weather, use Bucheon, Gyeonggi-do.' : system }] }, contents: [{ role: 'user', parts: [{ text: q }] }], generationConfig: { maxOutputTokens: 1200 } }, live ? { tools: [{ google_search: {} }] } : {})),
     });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) { console.log('gemini error', r.status, JSON.stringify(d).slice(0, 200)); return ''; }
@@ -318,7 +321,7 @@ export default {
     }
     const pw = P.en ? paceWait(env, P.skip) : Promise.resolve();
     if (!P.personal) {
-      const gt = await gemini(env, typeof P.h.system === 'string' ? P.h.system : '', qtext);
+      const gt = await gemini(env, typeof P.h.system === 'string' ? P.h.system : '', qtext, P.live);
       if (gt) {
         await pw; if (P.en) { await paceSet(env, gt); await lastSet(env, { q: qtext, text: gt }); }
         console.log(JSON.stringify({ q: qtext.slice(0, 80), via: 'gemini', preview: gt.slice(0, 200) }));

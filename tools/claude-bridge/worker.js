@@ -56,10 +56,12 @@ async function PLAN(h, b, env) {
   const skip = redo || /^\s*(다음|next)\s*[.,:!]?\s*/i.test(q);
   if (skip) { q = q.replace(/^\s*(다음|next)\s*[.,:!]?\s*/i, '') || q; h.messages[h.messages.length - 1].content = q; }
   const en = EN(b);
-  // English questions are asked TO the wearer, so always answer from his knowledge base (Claude);
-  // only Korean general questions go to Gemini.
+  // Prepared interview cards are checked first (below). Otherwise: questions about the wearer
+  // (you/your, teaching, research, career…) go to Claude with his knowledge base; general
+  // everyday questions (English or Korean) go to Gemini; real-time ones to Gemini + Google Search.
   const live = LIVE.test(q);
-  const personal = !live && (en || PERS.test(q));   // English question -> 4-line conversation card; Korean -> normal short AI answer
+  const ENP = /\b(teach|teaching|research|university|college|department|students?|courses?|classes|career|experience|hire|hiring|join|papers?|projects?|strengths?|weakness|goals?|plans?|faculty|professor|interview)\b/i;
+  const personal = !live && (PERS.test(q) || (en && ENP.test(q)));   // English question -> 4-line conversation card; Korean -> normal short AI answer
   const cheap = env.CHEAP_MODEL || 'claude-haiku-5-5';
   h.system = en ? (personal ? QP : QG) : (personal ? KOP : GEN);
   if (personal) h = await KBX(h, b, env, true);
@@ -318,10 +320,10 @@ export default {
           const r = await fetch('https://api.github.com/repos/' + (env.TASK_REPO || 'bsmkorea1216sj/EvenGlass') + '/issues', {
             method: 'POST',
             headers: { authorization: 'Bearer ' + env.GITHUB_TOKEN, accept: 'application/vnd.github+json', 'user-agent': 'personalens-bridge', 'content-type': 'application/json' },
-            body: JSON.stringify({ title: '[안경] ' + task.slice(0, 70), body: task + '\n\n— G2 안경 음성으로 등록 (' + new Date().toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) + ')', labels: ['glasses-task'] }),
+            body: JSON.stringify({ title: '[안경] ' + task.slice(0, 70), body: task + '\n\n— G2 안경 음성으로 등록 (' + new Date().toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) + ')', labels: ['glasses-task', /영상|동영상|유튜브|쇼츠|썸네일|자막|편집|video|youtube|shorts|thumbnail/i.test(task) ? 'for-chatgpt' : 'for-claude'] }),
           });
           const d = await r.json().catch(() => ({}));
-          msg = r.ok ? '[작업 등록] #' + d.number + '\n' + task.slice(0, 120) + '\nClaude가 처리 후 알려 드립니다.' : '[작업] 등록 실패 (' + r.status + ')';
+          msg = r.ok ? '[작업 등록] #' + d.number + '\n' + task.slice(0, 120) + (/영상|동영상|유튜브|쇼츠|썸네일|자막|편집|video|youtube|shorts|thumbnail/i.test(task) ? '\n→ ChatGPT 담당' : '\n→ Claude 담당') : '[작업] 등록 실패 (' + r.status + ')';
         } catch (e) { msg = '[작업] 등록 실패: ' + String(e).slice(0, 60); }
         last.ok = true; last.via = 'task';
         const tid = 'chatcmpl-t' + Date.now();

@@ -323,6 +323,13 @@ export default {
         const wid = 'chatcmpl-w' + Date.now();
         return body.stream ? sse(wid, 'task', w) : json({ id: wid, object: 'chat.completion', created: Math.floor(Date.now() / 1000), model: 'task', choices: [{ index: 0, message: { role: 'assistant', content: w }, finish_reason: 'stop' }], usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 } });
       }
+      // "1번/2번/3번, …" picks which ongoing Claude session continues the work.
+      let sess = 0;
+      if (task) {
+        const sm = task.match(/^\s*(?:클로드\s*)?(1|2|3|일|이|삼|첫|두|세)\s*(?:번|번째)?\s*(?:세션|작업)?\s*[,.:]?\s*/);
+        if (sm && /번|세션|^\s*(?:클로드\s*)?[123]\s*[,.:]/.test(sm[0])) { sess = { '1': 1, '일': 1, '첫': 1, '2': 2, '이': 2, '두': 2, '3': 3, '삼': 3, '세': 3 }[sm[1]]; task = task.slice(sm[0].length).trim() || task; }
+      }
+      const SESS = ['일반', '1번 이븐글래스', '2번 클라우드 수업', '3번 AI 교육기획'];
       if (task) {
         let msg;
         if (!env.GITHUB_TOKEN) msg = '[작업] 등록 실패: 서버에 GITHUB_TOKEN이 없습니다.';
@@ -330,10 +337,10 @@ export default {
           const r = await fetch('https://api.github.com/repos/' + (env.TASK_REPO || 'bsmkorea1216sj/EvenGlass') + '/issues', {
             method: 'POST',
             headers: { authorization: 'Bearer ' + env.GITHUB_TOKEN, accept: 'application/vnd.github+json', 'user-agent': 'personalens-bridge', 'content-type': 'application/json' },
-            body: JSON.stringify({ title: '[안경] ' + task.slice(0, 70), body: task + '\n\n— G2 안경 음성으로 등록 (' + new Date().toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) + ')', labels: ['glasses-task', /영상|동영상|유튜브|쇼츠|썸네일|자막|편집|video|youtube|shorts|thumbnail/i.test(task) ? 'for-chatgpt' : 'for-claude'] }),
+            body: JSON.stringify({ title: '[안경] ' + task.slice(0, 70), body: task + '\n\n— G2 안경 음성으로 등록 (' + new Date().toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) + ')', labels: ['glasses-task', 'session-' + sess, /영상|동영상|유튜브|쇼츠|썸네일|자막|편집|video|youtube|shorts|thumbnail/i.test(task) ? 'for-chatgpt' : 'for-claude'] }),
           });
           const d = await r.json().catch(() => ({}));
-          msg = r.ok ? '[작업 등록] #' + d.number + '\n' + task.slice(0, 120) + (/영상|동영상|유튜브|쇼츠|썸네일|자막|편집|video|youtube|shorts|thumbnail/i.test(task) ? '\n→ ChatGPT 담당' : '\n→ Claude 담당') : '[작업] 등록 실패 (' + r.status + ')';
+          msg = r.ok ? '[작업 등록] #' + d.number + '\n' + task.slice(0, 120) + (/영상|동영상|유튜브|쇼츠|썸네일|자막|편집|video|youtube|shorts|thumbnail/i.test(task) ? '\n→ ChatGPT 담당' : '\n→ Claude ' + SESS[sess]) : '[작업] 등록 실패 (' + r.status + ')';
         } catch (e) { msg = '[작업] 등록 실패: ' + String(e).slice(0, 60); }
         last.ok = true; last.via = 'task';
         const tid = 'chatcmpl-t' + Date.now();

@@ -312,9 +312,19 @@ export default {
     // "작업 요청 …" from the glasses: only record the instruction as a GitHub issue (no AI call).
     // The real work is done later by Claude (a scheduled Claude session reads open 'glasses-task' issues).
     { const raw = String(areq.messages[areq.messages.length - 1].content || '');
-      const m = raw.match(/^\s*(작업\s*요청|작업\s*지시|할\s*일\s*등록|task)\s*[:,.]?\s*([\s\S]+)/i);
-      if (m) {
-        const task = m[2].trim(); let msg;
+      // "작업 요청" may come alone (the wearer pauses) — then the next utterance within 2 min is the task.
+      const m = raw.match(/^[\s\S]{0,15}?(작업\s*요청|작업\s*지시|할\s*일\s*등록|task request)\s*[:,.!?]?\s*/i);
+      let task = m ? raw.slice(m.index + m[0].length).trim() : '';
+      let armed = false;
+      if (!m && env.KB) { try { armed = !!(await env.KB.get('taskmode')); } catch {} if (armed) { task = raw.trim(); try { await env.KB.delete('taskmode'); } catch {} } }
+      if (m && !task) {
+        try { await env.KB.put('taskmode', '1', { expirationTtl: 120 }); } catch {}
+        const w = '[작업] 할 일을 말씀해 주세요 (2분 안에)'; last.ok = true; last.via = 'task-wait';
+        const wid = 'chatcmpl-w' + Date.now();
+        return body.stream ? sse(wid, 'task', w) : json({ id: wid, object: 'chat.completion', created: Math.floor(Date.now() / 1000), model: 'task', choices: [{ index: 0, message: { role: 'assistant', content: w }, finish_reason: 'stop' }], usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 } });
+      }
+      if (task) {
+        let msg;
         if (!env.GITHUB_TOKEN) msg = '[작업] 등록 실패: 서버에 GITHUB_TOKEN이 없습니다.';
         else try {
           const r = await fetch('https://api.github.com/repos/' + (env.TASK_REPO || 'bsmkorea1216sj/EvenGlass') + '/issues', {

@@ -84,7 +84,7 @@ async function PLAN(h, b, env) {
     if (FQ) {
       let bc = null, ok = false;
       if (en) {
-        const SW = new Set('you our the and are how why who for was can did has his her its any what your would with have about that this there from they which could should tell please does when where were will into more most also just like make made than them then'.split(' '));
+        const SW = new Set('you our the and are how why for was can did has his her its any what your would with have about that this there from they which could should tell please does when were will into more most also just like make made than them then'.split(' '));
         const W = x => new Set((String(x).toLowerCase().match(/[a-z]+/g) || []).filter(w => w.length > 2 && !SW.has(w)));
         const qa = W(q); let bs = 0, bx = false;
         for (const f of FQ) for (const v of f[0].split('|')) { const tb = W(v); let k = 0; for (const w of tb) if (qa.has(w)) k++; const sc = tb.size && k ? k / tb.size + 0.05 * k : 0; if (k / Math.max(qa.size, 1) >= 0.5 && sc > bs) { bs = sc; bc = f[1]; bx = k === qa.size && k === tb.size; } }

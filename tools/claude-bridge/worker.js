@@ -42,12 +42,12 @@ const PERS = /\b(you|your|yours|yourself)\b|당신|교수님|본인|김성진|�
 const FMT = 'The answer is shown on small smart-glasses that fit about 6 short lines with no scrolling, so keep every line short. Output exactly 4 lines, plain text, no markdown, no blank lines, nothing else:\n[Q] <what was asked, as a short English question of at most 10 words>\n[Q] <Korean translation of that question>\n[A] <the answer he could say, in natural spoken English, one or two short sentences, at most 20 words>\n[A] <Korean translation of that answer>';
 const GEN = 'You are answering through Even Realities G2 smart glasses. Reply in Korean, plain text (no markdown), 2-3 short sentences.';
 const KOP = 'The user message is a Korean question that an interviewer just asked the glasses wearer, Kim Sung-Jin, in his university faculty interview. Using his background (and the target position, if given) above, write what he could say back: first person, natural spoken Korean, aimed at what the interviewer wants to hear. Use only facts in his background; never invent papers, projects or numbers. Output exactly 2 lines, plain text, no markdown:\n[Q] <question in Korean, at most 25 characters>\n[A] <answer, at most 2 short sentences, at most 70 characters>';
-const QP = 'The user message is a question (English or Korean) that someone just asked the glasses wearer, Kim Sung-Jin. Using his background above, predict how he would answer, first person. He is applying for a university professor (faculty) position, not a company job: for why-join, motivation, goal or fit questions, treat "company" or "organization" as the university and answer as a professor candidate who brings real industry experience to students and research. Answer exactly the topic asked: for business, company, career-at-work or industry questions, use his company and industry career (CEO, broadcasting/telecom work), not teaching. Use only facts stated in his background; never invent research topics, projects, papers, companies or numbers that are not there. If the background does not cover it, give a short, honest, general answer. ' + FMT;
+const QP = 'The user message is a question (English or Korean) that someone just asked the glasses wearer, Kim Sung-Jin. Using his background above, predict how he would answer, first person. He is applying for a university professor (faculty) position, not a company job: for why-join, motivation, goal or fit questions, treat "company" or "organization" as the university and answer as a professor candidate who brings real industry experience to students and research. Answer exactly the topic asked: for business, company, career-at-work or industry questions, use his company and industry career (CEO, broadcasting/telecom work), not teaching. Use only facts stated in his background; never invent research topics, projects, papers, companies or numbers that are not there. If the background does not cover it, give a short, honest, general answer. If the question is garbled or half-heard, answer the most likely interview question it stands for. Write a fresh, specific answer to this exact question; do not fall back on a stock line about cloud students or AWS/GCP unless that is what was asked. ' + FMT;
 const QG = 'The user message is a question (English or Korean) that someone just asked the glasses wearer. Give an accurate, brief answer he could say. ' + FMT;
 async function ckey(q) {
   const n = q.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
   const d = await crypto.subtle.digest('SHA-1', new TextEncoder().encode(n));
-  return 'c5:' + [...new Uint8Array(d)].map(x => x.toString(16).padStart(2, '0')).join('');
+  return 'c7:' + [...new Uint8Array(d)].map(x => x.toString(16).padStart(2, '0')).join('');
 }
 async function PLAN(h, b, env) {
   let q = h.messages[h.messages.length - 1].content;
@@ -128,14 +128,20 @@ async function gemini(env, system, q, live) {
 }
 
 
-// Index of answered English questions (KV 'qidx'), so a similar question reuses the saved answer.
+// Index of answered English questions (KV 'qidx2'), so a similar question reuses the saved answer.
+const QSW = new Set('why are you your the and how what who for was can did does would could should have has with about this that there from they which when where were will into tell please our any also just like make made than them then here'.split(' '));
+const cw = t => words(t).filter(w => !QSW.has(w));
+function overlapW(a, b) { const A = new Set(cw(a)), B = cw(b); if (!B.length || !A.size) return 0; return B.filter(w => A.has(w)).length / B.length; }
 async function qidxFind(env, q) {
-  try { const list = JSON.parse((await env.KB.get('qidx')) || '[]'); let best = null, bs = 0;
-    for (const it of list) { const sc = Math.min(overlap(it.q, q), overlap(q, it.q)); if (sc > bs) { bs = sc; best = it; } }
-    return bs >= 0.75 ? best.k : null; } catch { return null; }
+  try { const list = JSON.parse((await env.KB.get('qidx2')) || '[]'); let best = null, bs = 0;
+    // Only reuse for real look-alikes: at least 3 content words, and nearly the same words both ways.
+    // (Short or half-heard questions like "why are you university" used to grab one stock answer every time.)
+    if (cw(q).length < 3) return null;
+    for (const it of list) { if (cw(it.q).length < 3) continue; const sc = Math.min(overlapW(it.q, q), overlapW(q, it.q)); if (sc > bs) { bs = sc; best = it; } }
+    return bs >= 0.85 ? best.k : null; } catch { return null; }
 }
 async function qidxAdd(env, q, k) {
-  try { const list = JSON.parse((await env.KB.get('qidx')) || '[]').filter(it => it.k !== k); list.push({ q: q.slice(0, 160), k }); await env.KB.put('qidx', JSON.stringify(list.slice(-300))); } catch {}
+  try { const list = JSON.parse((await env.KB.get('qidx2')) || '[]').filter(it => it.k !== k); list.push({ q: q.slice(0, 160), k }); await env.KB.put('qidx2', JSON.stringify(list.slice(-300))); } catch {}
 }
 
 // Reading pace (kept in memory and in KV so it works across Cloudflare instances).

@@ -16,7 +16,9 @@
 
 let last = { note: 'no request yet' };
 // English question -> two suggested English answers (user's voice, from PROFILE) + Korean translation.
-function EN(b) { const u = (b.messages || []).filter(m => m.role === 'user').pop(); const c = u && u.content; const s = typeof c === 'string' ? c : Array.isArray(c) ? c.map(p => p.text || '').join(' ') : ''; return (s.match(/[A-Za-z]/g) || []).length > 2 * (s.match(/[\uAC00-\uD7A3]/g) || []).length + 4; }
+function EN(b) { const u = (b.messages || []).filter(m => m.role === 'user').pop(); const c = u && u.content; const s = typeof c === 'string' ? c : Array.isArray(c) ? c.map(p => p.text || '').join(' ') : ''; // Count words, not letters: a mostly-English question with one Korean name ("I live in 부천") stays English.
+  const ew = (s.match(/[A-Za-z]{2,}/g) || []).length, kw = (s.match(/[\uAC00-\uD7A3]+/g) || []).length;
+  return ew >= 2 && ew >= kw; }
 const ENP = 'The user message is an English question that someone just asked the glasses wearer (Kim Sung-Jin). Using his background above, write exactly two different short answers he could say back, in natural spoken English, first person, 1-2 sentences each. Plain text only, no markdown, exactly this format:\nA1: <English answer>\n\uD55C: <Korean translation>\nA2: <English answer>\n\uD55C: <Korean translation>';
 
 // English answer mode: knowledge base from KV (binding KB, key "en"), prompt-cached so repeated questions are fast.

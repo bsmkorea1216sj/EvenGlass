@@ -4,7 +4,8 @@ $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 if (-not (Get-Command python -ErrorAction SilentlyContinue)) { winget install -e --id Python.Python.3.12 --accept-source-agreements --accept-package-agreements; Write-Host '파이썬 설치 완료. PowerShell 창을 닫고 다시 열어 이 스크립트를 한 번 더 실행하세요.'; exit }
 python -m pip install --upgrade tapo
 $cfg = Join-Path $here 'config.json'
-if (-not (Test-Path $cfg)) {
+Get-ScheduledTask -TaskName 'PersonaLens Tapo Bridge' -ErrorAction SilentlyContinue | Stop-ScheduledTask -ErrorAction SilentlyContinue
+if ($true) {  # always ask again so a wrong email/password can be fixed by re-running
   $tok  = Read-Host '안경 토큰(G2 토큰)'
   $mail = Read-Host 'Tapo 앱 로그인 이메일'
   $pwS  = Read-Host 'Tapo 앱 비밀번호' -AsSecureString

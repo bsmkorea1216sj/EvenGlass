@@ -38,7 +38,7 @@ async function KBX(h, b, env, any) {
 // minimum 3 s, capped by PACE_MAX_MS, default 15 s). Say "다음"/"next" before a question to skip the wait.
 // Real-time questions (weather, stocks, news, or "ask Gemini/Google") go to Gemini with Google Search, never cached.
 const LIVE = /날씨|기온|강수|미세먼지|일기예보|주가|주식|코스피|코스닥|나스닥|환율|뉴스|속보|실시간|제미나이|제미니|구글|검색해|\b(weather|forecast|google|gemini|stock price|exchange rate|latest news)\b/i;
-const PERS = /\b(you|your|yours|yourself)\b|당신|교수님|본인|김성진|경력|이력|학력|논문|연구|강의|경험|강점|약점|목표|계획|동기|지원|소개|프로젝트|내 |나의|저는|제 |하시|하실|기여|우리 학교|우리 대학|학과|학생|수업|교육|채용|면접|철학|과목/i;
+const PERS = /당신|교수님|본인|김성진|경력|이력|학력|논문|연구|강의|경험|강점|약점|목표|계획|동기|지원|소개|프로젝트|내 |나의|저는|제 |하시|하실|기여|우리 학교|우리 대학|학과|학생|수업|교육|채용|면접|철학|과목/i;
 const FMT = 'The answer is shown on small smart-glasses that fit about 6 short lines with no scrolling, so keep every line short. Output exactly 4 lines, plain text, no markdown, no blank lines, nothing else:\n[Q] <what was asked, as a short English question of at most 10 words>\n[Q] <Korean translation of that question>\n[A] <the answer he could say, in natural spoken English, one or two short sentences, at most 20 words>\n[A] <Korean translation of that answer>';
 const GEN = 'You are answering through Even Realities G2 smart glasses. Reply in Korean, plain text (no markdown), 2-3 short sentences.';
 const KOP = 'The user message is a Korean question that an interviewer just asked the glasses wearer, Kim Sung-Jin, in his university faculty interview. Using his background (and the target position, if given) above, write what he could say back: first person, natural spoken Korean, aimed at what the interviewer wants to hear. Use only facts in his background; never invent papers, projects or numbers. Output exactly 2 lines, plain text, no markdown:\n[Q] <question in Korean, at most 25 characters>\n[A] <answer, at most 2 short sentences, at most 70 characters>';
@@ -47,7 +47,7 @@ const QG = 'The user message is a question (English or Korean) that someone just
 async function ckey(q) {
   const n = q.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
   const d = await crypto.subtle.digest('SHA-1', new TextEncoder().encode(n));
-  return 'c7:' + [...new Uint8Array(d)].map(x => x.toString(16).padStart(2, '0')).join('');
+  return 'c8:' + [...new Uint8Array(d)].map(x => x.toString(16).padStart(2, '0')).join('');
 }
 async function PLAN(h, b, env) {
   let q = h.messages[h.messages.length - 1].content;
@@ -61,7 +61,10 @@ async function PLAN(h, b, env) {
   // everyday questions (English or Korean) go to Gemini; real-time ones to Gemini + Google Search.
   const live = LIVE.test(q);
   const ENP = /\b(teach|teaching|research|university|college|department|students?|courses?|classes|career|experience|hire|hiring|join|papers?|projects?|strengths?|weakness|goals?|plans?|faculty|professor|interview)\b/i;
-  const personal = !live && (PERS.test(q) || (en && ENP.test(q)));   // English question -> 4-line conversation card; Korean -> normal short AI answer
+  // English: "you" alone no longer means an interview question ("how do you think about…" is general -> Gemini).
+  // Interview only when it is about his work/background, or clearly addressed to him personally.
+  const ENME = /\b(yourself|about you|your (background|experience|career|research|strengths?|weakness(es)?|goals?|plans?|motivation|ph\.?d|degree|major|work|job|company|role|teaching|students?|classes|courses?|papers?|projects?|vision|philosophy|style))\b|\bwhy (should we|do you want|did you|are you (here|applying|interested))\b|\bwhat (are you looking|can you (offer|bring|contribute)|do you do)\b|\bwhere (are you from|do you (live|work|teach))\b/i;
+  const personal = !live && (en ? (ENP.test(q) || ENME.test(q)) : PERS.test(q));   // English question -> 4-line conversation card; Korean -> normal short AI answer
   const cheap = env.CHEAP_MODEL || 'claude-haiku-5-5';
   h.system = en ? (personal ? QP : QG) : (personal ? KOP : GEN);
   if (personal) h = await KBX(h, b, env, true);

@@ -295,6 +295,19 @@ export default {
     const isKey = token.startsWith('sk-ant-');
     const authed = isKey || (env.G2_TOKEN && token === env.G2_TOKEN);
 
+    // Tapo plug bridge: the home laptop polls /plug/next and reports with /plug/done (same G2 token).
+    if (url.pathname.endsWith('/plug/next') || url.pathname.endsWith('/plug/done')) {
+      if (!authed) return oaError('Wrong or missing token', 401, 'authentication_error');
+      if (url.pathname.endsWith('/plug/next')) {
+        let c = null; try { c = await env.KB.get('plugcmd', 'json'); } catch {}
+        if (c) { try { await env.KB.delete('plugcmd'); } catch {} }
+        try { await env.KB.put('plugseen', String(Date.now()), { expirationTtl: 600 }); } catch {}
+        return json({ cmd: c });
+      }
+      let r = {}; try { r = await req.json(); } catch {}
+      try { await env.KB.put('plugstate', JSON.stringify(Object.assign(r, { at: Date.now() }))); } catch {}
+      return json({ ok: true });
+    }
     if (url.pathname.endsWith('/debug')) {
       if (!authed) return oaError('Wrong or missing token', 401, 'authentication_error');
       return json({ worker: 'ok', model: env.MODEL || 'claude-sonnet-5-5', hasAnthropicKey: !!env.ANTHROPIC_API_KEY, last });
@@ -323,6 +336,21 @@ export default {
     // "작업 요청 …" from the glasses: only record the instruction as a GitHub issue (no AI call).
     // The real work is done later by Claude (a scheduled Claude session reads open 'glasses-task' issues).
     { const raw = String(areq.messages[areq.messages.length - 1].content || '');
+      // Tapo P100 plug by voice: "플러그 켜 / 전원 꺼 / 플러그 상태". The home laptop does the switching.
+      { const pm = raw.match(/(플러그|타포|콘센트|멀티탭|\bplug\b|\btapo\b)[\s\S]{0,12}?(켜|꺼|끄|켜줘|상태|\bon\b|\boff\b|status)/i) || raw.match(/^\s*전원\s*(켜|꺼|끄|상태)/);
+        if (pm) {
+          const w = pm[2] || pm[1]; const act = /켜|on/i.test(w) ? 'on' : /상태|status/i.test(w) ? 'status' : 'off';
+          let seen = 0; try { seen = Number(await env.KB.get('plugseen')) || 0; } catch {}
+          let st = null; try { st = await env.KB.get('plugstate', 'json'); } catch {}
+          let msg;
+          if (act === 'status') msg = st ? '[플러그] ' + (st.on ? '켜져 있음' : '꺼져 있음') + (st.error ? ' (오류: ' + String(st.error).slice(0, 40) + ')' : '') : '[플러그] 상태 정보 없음';
+          else { try { await env.KB.put('plugcmd', JSON.stringify({ id: Date.now(), action: act }), { expirationTtl: 120 }); } catch {}
+            msg = '[플러그] ' + (act === 'on' ? '켜는 중' : '끄는 중') + '…'; }
+          if (Date.now() - seen > 60000) msg += '\n(집 노트북 연결 안 됨)';
+          last.ok = true; last.via = 'plug';
+          const pid = 'chatcmpl-p' + Date.now();
+          return body.stream ? sse(pid, 'plug', msg) : json({ id: pid, object: 'chat.completion', created: Math.floor(Date.now() / 1000), model: 'plug', choices: [{ index: 0, message: { role: 'assistant', content: msg }, finish_reason: 'stop' }], usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 } });
+        } }
       // "작업 요청" may come alone (the wearer pauses) — then the next utterance within 2 min is the task.
       const m = raw.match(/^[\s\S]{0,15}?(작업\s*요청|작업\s*지시|할\s*일\s*등록|task request)\s*[:,.!?]?\s*/i);
       let task = m ? raw.slice(m.index + m[0].length).trim() : '';

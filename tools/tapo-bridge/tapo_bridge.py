@@ -1,18 +1,20 @@
-"""PersonaLens Tapo bridge (runs on the HOME laptop, same Wi-Fi as the Tapo P100 plug).
+"""PersonaLens Tapo bridge (runs on the HOME laptop, same Wi-Fi as the Tapo plugs).
 
-Polls the glasses server every 2 s for a plug command ("플러그 켜/꺼") and switches the plug
-on the local network, then reports the new state back so "플러그 상태" works.
-
-Setup: see README.md. Settings live in config.json next to this file (never commit it).
+Finds the Tapo plugs on the home network by the names set in the Tapo app (TV, 부엌, 선풍기 ...),
+polls the glasses server every 2 s for a command ("TV 켜 줘", "다 꺼") and switches the plug,
+then reports every plug's on/off state so "플러그 상태" works on the glasses.
+Settings: config.json next to this file (never commit it).
 """
-import asyncio, json, os, sys, time, urllib.request
+import asyncio, json, os, time, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-CFG = json.load(open(os.path.join(HERE, 'config.json'), encoding='utf-8'))
+CFG = json.load(open(os.path.join(HERE, 'config.json'), encoding='utf-8-sig'))
 SERVER = CFG.get('server', 'https://personalens-claude.bsmkorea1216.workers.dev').rstrip('/')
 TOKEN = CFG['g2_token']
 INTERVAL = float(CFG.get('interval_sec', 2))
+BROADCAST = CFG.get('broadcast', '255.255.255.255')
 LOG = os.path.join(HERE, 'tapo.log')
+ALIAS = {'fan': '선풍기', 'kitchen': '부엌', 'table': '식탁', 'desk': '책상', 'vacuum': '청소기', 'tv': 'tv', '티비': 'tv', '텔레비전': 'tv'}
 
 def log(m):
     line = time.strftime('%m-%d %H:%M:%S ') + m
@@ -21,34 +23,58 @@ def log(m):
 
 def call(path, body=None):
     req = urllib.request.Request(f'{SERVER}{path}?token={TOKEN}', method='POST' if body is not None else 'GET',
-                                 data=json.dumps(body).encode() if body is not None else None,
+                                 data=json.dumps(body, ensure_ascii=False).encode() if body is not None else None,
                                  headers={'content-type': 'application/json'})
     with urllib.request.urlopen(req, timeout=10) as r: return json.loads(r.read() or b'{}')
 
-async def plug():
-    from tapo import ApiClient  # pip install tapo
-    return await ApiClient(CFG['tapo_email'], CFG['tapo_password']).p100(CFG['plug_ip'])
+def norm(s): return ''.join(str(s).lower().split())
+
+async def discover(client):
+    plugs = {}
+    async for d in await client.discover_devices(BROADCAST, 5):
+        try:
+            r = d.get(); h = getattr(r, 'handler', None); info = getattr(r, 'device_info', None)
+            if h is not None and hasattr(h, 'on') and info is not None:
+                plugs[info.nickname] = h
+        except Exception as e:
+            log(f'discovery skip: {e}')
+    log('found: ' + ', '.join(plugs) if plugs else 'found: none (same Wi-Fi? Tapo email/password?)')
+    return plugs
+
+def pick(plugs, target):
+    if target == 'all': return list(plugs)
+    t = norm(ALIAS.get(norm(target), target))
+    exact = [n for n in plugs if norm(n) == t]
+    return exact or [n for n in plugs if t in norm(n) or norm(n) in t]
+
+async def report(plugs, note=None):
+    st = []
+    for n, h in plugs.items():
+        try: st.append({'name': n, 'on': bool((await h.get_device_info()).device_on)})
+        except Exception as e: st.append({'name': n, 'on': False, 'error': str(e)[:60]})
+    call('/plug/done', {'plugs': st, 'note': note})
 
 async def main():
-    log(f'start: {SERVER}, plug {CFG["plug_ip"]}')
-    dev, last_report = None, 0
+    from tapo import ApiClient  # pip install tapo
+    client = ApiClient(CFG['tapo_email'], CFG['tapo_password'])
+    log(f'start: {SERVER}')
+    plugs, last = {}, 0
     while True:
         try:
+            if not plugs: plugs = await discover(client); last = 0
             cmd = call('/plug/next').get('cmd')
-            if cmd or time.time() - last_report > 300:
-                if dev is None: dev = await plug()
-                if cmd:
-                    log(f'command: {cmd.get("action")}')
-                    if cmd.get('action') == 'on': await dev.on()
-                    elif cmd.get('action') == 'off': await dev.off()
-                info = (await dev.get_device_info()).to_dict()
-                call('/plug/done', {'on': bool(info.get('device_on')), 'id': (cmd or {}).get('id')})
-                last_report = time.time()
+            note = None
+            if cmd:
+                names = pick(plugs, cmd.get('target', 'all'))
+                log(f'command: {cmd} -> {names}')
+                if not names: note = f"'{cmd.get('target')}' 플러그를 찾지 못함"
+                for n in names:
+                    await (plugs[n].on() if cmd.get('action') == 'on' else plugs[n].off())
+            if cmd or time.time() - last > 300:
+                await report(plugs, note); last = time.time()
         except Exception as e:
             log(f'error: {e}')
-            dev = None
-            try: call('/plug/done', {'error': str(e)[:120]})
-            except Exception: pass
+            plugs = {}
             await asyncio.sleep(10)
         await asyncio.sleep(INTERVAL)
 

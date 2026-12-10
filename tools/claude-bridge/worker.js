@@ -336,16 +336,21 @@ export default {
     // "작업 요청 …" from the glasses: only record the instruction as a GitHub issue (no AI call).
     // The real work is done later by Claude (a scheduled Claude session reads open 'glasses-task' issues).
     { const raw = String(areq.messages[areq.messages.length - 1].content || '');
-      // Tapo P100 plug by voice: "플러그 켜 / 전원 꺼 / 플러그 상태". The home laptop does the switching.
-      { const pm = raw.match(/(플러그|타포|콘센트|멀티탭|\bplug\b|\btapo\b)[\s\S]{0,12}?(켜|꺼|끄|켜줘|상태|\bon\b|\boff\b|status)/i) || raw.match(/^\s*전원\s*(켜|꺼|끄|상태)/);
-        if (pm) {
-          const w = pm[2] || pm[1]; const act = /켜|on/i.test(w) ? 'on' : /상태|status/i.test(w) ? 'status' : 'off';
+      // Tapo plugs by voice: "TV 켜 줘", "선풍기 꺼", "다 꺼", "플러그 상태". The home laptop does the switching
+      // (names = the plug names in the Tapo app). Only short command-like sentences, so "TV 켜는 법" stays a question.
+      { const t = raw.trim().replace(/[.!?]+$/, '');
+        const st0 = /^(플러그|타포|전원|기기)\s*상태/.test(t) || /^(plug|tapo)s?\s*status/i.test(t);
+        const pm = t.length <= 24 && (t.match(/^(.{1,12}?)\s*(?:플러그|전원)?\s*(?:을|를)?\s*(?:좀\s*)?(켜|꺼|끄)(?:\s*(?:줘|줄래|주세요|라|봐))?$/) || t.match(/^turn\s+(on|off)\s+(?:the\s+)?(.{1,20})$/i) || t.match(/^turn\s+(?:the\s+)?(.{1,20}?)\s+(on|off)$/i));
+        if (st0 || pm) {
+          let act = 'status', target = 'all';
+          if (pm) { const a = pm.slice(1).find(x => /^(켜|꺼|끄|on|off)$/i.test(x)); act = /켜|on/i.test(a) ? 'on' : 'off'; target = (pm.slice(1).find(x => x !== a) || 'all').trim(); }
+          if (/^(다|전부|모두|모든\s*(플러그|전원)?|all|everything)$/i.test(target)) target = 'all';
           let seen = 0; try { seen = Number(await env.KB.get('plugseen')) || 0; } catch {}
-          let st = null; try { st = await env.KB.get('plugstate', 'json'); } catch {}
           let msg;
-          if (act === 'status') msg = st ? '[플러그] ' + (st.on ? '켜져 있음' : '꺼져 있음') + (st.error ? ' (오류: ' + String(st.error).slice(0, 40) + ')' : '') : '[플러그] 상태 정보 없음';
-          else { try { await env.KB.put('plugcmd', JSON.stringify({ id: Date.now(), action: act }), { expirationTtl: 120 }); } catch {}
-            msg = '[플러그] ' + (act === 'on' ? '켜는 중' : '끄는 중') + '…'; }
+          if (act === 'status') { let stt = null; try { stt = await env.KB.get('plugstate', 'json'); } catch {}
+            msg = stt && stt.plugs ? '[플러그]\n' + stt.plugs.map(p => p.name + ' ' + (p.on ? '켜짐' : '꺼짐')).join('\n') : '[플러그] 상태 정보 없음'; }
+          else { try { await env.KB.put('plugcmd', JSON.stringify({ id: Date.now(), action: act, target }), { expirationTtl: 120 }); } catch {}
+            msg = '[플러그] ' + (target === 'all' ? '전부' : target) + (act === 'on' ? ' 켜는 중…' : ' 끄는 중…'); }
           if (Date.now() - seen > 60000) msg += '\n(집 노트북 연결 안 됨)';
           last.ok = true; last.via = 'plug';
           const pid = 'chatcmpl-p' + Date.now();

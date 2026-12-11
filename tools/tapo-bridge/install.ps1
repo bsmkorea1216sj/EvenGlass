@@ -31,5 +31,9 @@ try {
   Start-Process -FilePath $py -ArgumentList "`"$here\tapo_bridge.py`"" -WorkingDirectory $here -WindowStyle Hidden
   Write-Host '자동 실행 등록: 시작프로그램 폴더 (관리자 권한 없이)'
 }
-Start-Sleep 25; Get-Content (Join-Path $here 'tapo.log') -Tail 8 -ErrorAction SilentlyContinue
-Write-Host '설치 끝. 위에 found: 플러그 이름들이 보이면 성공. 안경에서 "TV 켜 줘", "다 꺼", "플러그 상태"라고 말해 보세요.'
+# Show the bridge in a visible window so its status can be seen (and read out) right away.
+Get-ScheduledTask -TaskName 'PersonaLens Tapo Bridge' -ErrorAction SilentlyContinue | Stop-ScheduledTask -ErrorAction SilentlyContinue
+Get-CimInstance Win32_Process -Filter "Name like 'python%'" | Where-Object { $_.CommandLine -like '*tapo_bridge.py*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+Start-Process -FilePath 'cmd.exe' -ArgumentList "/k title PersonaLens Tapo && cd /d `"$here`" && python tapo_bridge.py" -WorkingDirectory $here
+Write-Host ''
+Write-Host '새 까만 창 "PersonaLens Tapo"가 열렸어요. 그 창은 끄지 말고 열어 두세요. 그 창에 found: 줄이 나와요.'

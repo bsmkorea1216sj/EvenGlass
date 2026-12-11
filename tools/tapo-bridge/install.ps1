@@ -15,6 +15,16 @@ if ($ask) {
   @{ server='https://personalens-claude.bsmkorea1216.workers.dev'; g2_token=$tok; tapo_email=$mail; tapo_password=$pw; broadcast='255.255.255.255'; interval_sec=2 } | ConvertTo-Json | Set-Content -Path $cfg -Encoding utf8
 }
 $py = (Get-Command pythonw -ErrorAction SilentlyContinue).Source; if (-not $py) { $py = (Get-Command python).Source }
+# Tailscale Funnel: lets the glasses server reach this laptop directly (no polling).
+$ts = 'C:\Program Files\Tailscale\tailscale.exe'
+if (-not (Test-Path $ts)) { Write-Host 'Tailscale 설치 중...'; winget install -e --id Tailscale.Tailscale --accept-source-agreements --accept-package-agreements; Start-Sleep 5 }
+if (Test-Path $ts) {
+  Write-Host 'Tailscale 로그인: 브라우저가 열리면 로그인하세요 (이미 로그인돼 있으면 그냥 넘어가요).'
+  & $ts up
+  Write-Host 'Funnel 켜는 중... 링크가 나오면 그 링크를 열어 "허용"을 누른 뒤, 이 창에서 엔터.'
+  & $ts funnel --bg 8765
+  Write-Host ('Funnel 상태: ' + ((& $ts funnel status) -join ' '))
+} else { Write-Host 'Tailscale 설치 실패. https://tailscale.com/download 에서 직접 설치 후 다시 실행하세요.' }
 & (Get-Command python).Source "$here\tapo_bridge.py" --check
 $act = New-ScheduledTaskAction -Execute $py -Argument "`"$here\tapo_bridge.py`"" -WorkingDirectory $here
 $trg = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"

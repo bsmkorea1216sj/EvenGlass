@@ -296,19 +296,18 @@ export default {
     const authed = isKey || (env.G2_TOKEN && token === env.G2_TOKEN);
 
     // Tapo plug bridge: the home laptop polls /plug/next and reports with /plug/done (same G2 token).
-    if (url.pathname.endsWith('/plug/next') || url.pathname.endsWith('/plug/done')) {
+    // Tapo plug bridge (push mode): the home laptop announces its Tailscale Funnel URL once (/plug/hello);
+    // after that the server calls the laptop only when the glasses give a command. No polling, ~no storage writes.
+    if (url.pathname.endsWith('/plug/hello')) {
       if (!authed) return oaError('Wrong or missing token', 401, 'authentication_error');
-      if (url.pathname.endsWith('/plug/next')) {
-        let c = null; try { c = await env.KB.get('plugcmd', 'json'); } catch {}
-        if (c) { try { await env.KB.delete('plugcmd'); } catch {} }
-        // KV free plan = 1,000 writes/day: refresh the "laptop alive" stamp only every 4 min, not every poll.
-        try { const ps = Number(await env.KB.get('plugseen')) || 0; if (Date.now() - ps > 240000) await env.KB.put('plugseen', String(Date.now()), { expirationTtl: 900 }); } catch {}
-        return json({ cmd: c });
-      }
       let r = {}; try { r = await req.json(); } catch {}
-      try { await env.KB.put('plugstate', JSON.stringify(Object.assign(r, { at: Date.now() }))); } catch {}
+      const u = String(r.url || '');
+      if (!/^https:\/\/[a-z0-9.-]+\.ts\.net$/i.test(u)) return oaError('bad url', 400);
+      let cur = null; try { cur = await env.KB.get('plugurl'); } catch {}
+      if (cur !== u) { try { await env.KB.put('plugurl', u); } catch {} }
       return json({ ok: true });
     }
+    if (url.pathname.endsWith('/plug/next') || url.pathname.endsWith('/plug/done')) return json({ cmd: null, note: 'push mode' });
     if (url.pathname.endsWith('/debug')) {
       if (!authed) return oaError('Wrong or missing token', 401, 'authentication_error');
       return json({ worker: 'ok', model: env.MODEL || 'claude-sonnet-5-5', hasAnthropicKey: !!env.ANTHROPIC_API_KEY, last });
@@ -347,13 +346,22 @@ export default {
           if (pm) { const a = pm.slice(1).find(x => /^(켜|꺼|끄|on|off)$/i.test(x)); act = /켜|on/i.test(a) ? 'on' : 'off'; target = (pm.slice(1).find(x => x !== a) || 'all').trim(); }
           target = target.replace(/^(다시|또|한번\s*더)\s*/,'').replace(/\s*(다시|또)$/,'').trim();
           if (/^(다|전부|모두|모든\s*(플러그|전원|장치|기기)?|전원|장치|기기|플러그|all|everything|)$/i.test(target)) target = 'all';
-          let seen = 0; try { seen = Number(await env.KB.get('plugseen')) || 0; } catch {}
-          let msg;
-          if (act === 'status') { let stt = null; try { stt = await env.KB.get('plugstate', 'json'); } catch {}
-            msg = stt && stt.plugs ? '[플러그]\n' + stt.plugs.map(p => p.name + ' ' + (p.on ? '켜짐' : '꺼짐')).join('\n') : '[플러그] 상태 정보 없음'; }
-          else { try { await env.KB.put('plugcmd', JSON.stringify({ id: Date.now(), action: act, target }), { expirationTtl: 120 }); } catch {}
-            msg = '[플러그] ' + (target === 'all' ? '전부' : target) + (act === 'on' ? ' 켜는 중…' : ' 끄는 중…'); }
-          if (Date.now() - seen > 420000) msg += '\n(집 노트북 연결 안 됨)';
+          let msg, purl = null; try { purl = await env.KB.get('plugurl', { cacheTtl: 300 }); } catch {}
+          if (!purl) msg = '[플러그] 집 노트북 주소가 아직 없음 (노트북 설치 필요)';
+          else {
+            try {
+              const ac = new AbortController(); const tm = setTimeout(() => ac.abort(), 8000);
+              const rr = await fetch(purl + (act === 'status' ? '/status' : '/plug'), { method: 'POST', signal: ac.signal,
+                headers: { 'content-type': 'application/json', 'x-token': env.G2_TOKEN || '' }, body: JSON.stringify({ action: act, target }) });
+              clearTimeout(tm);
+              const st = await rr.json();
+              if (!rr.ok) msg = '[플러그] 노트북 오류: ' + (st.error || rr.status);
+              else {
+                const head = act === 'status' ? '[플러그]' : '[플러그] ' + (target === 'all' ? '전부' : target) + (act === 'on' ? ' 켬' : ' 끔');
+                msg = head + (st.plugs && st.plugs.length ? '\n' + st.plugs.map(p => p.name + ' ' + (p.on ? '켜짐' : '꺼짐')).join('\n') : '') + (st.note ? '\n' + st.note : '');
+              }
+            } catch (e) { msg = '[플러그] 집 노트북 연결 안 됨 (노트북 켜져 있는지, Tapo 창이 열려 있는지 확인)'; }
+          }
           last.ok = true; last.via = 'plug';
           const pid = 'chatcmpl-p' + Date.now();
           return body.stream ? sse(pid, 'plug', msg) : json({ id: pid, object: 'chat.completion', created: Math.floor(Date.now() / 1000), model: 'plug', choices: [{ index: 0, message: { role: 'assistant', content: msg }, finish_reason: 'stop' }], usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 } });

@@ -77,7 +77,74 @@ async def report(plugs, note=None):
         except Exception as e: st.append({'name': n, 'on': False, 'error': str(e)[:60]})
     call('/plug/done', {'plugs': st, 'note': note})
 
-async def main():
+# ---- Push mode (default): the server calls this laptop only when the glasses give a command. ----
+# Tailscale Funnel exposes http://127.0.0.1:PORT as https://<laptop>.ts.net/ ; no polling, no server storage writes.
+PORT = int(CFG.get('port', 8765))
+
+def funnel_url():
+    import subprocess
+    try:
+        out = subprocess.run(['tailscale', 'status', '--json'], capture_output=True, text=True, timeout=10).stdout
+        dns = json.loads(out)['Self']['DNSName'].rstrip('.')
+        return f'https://{dns}' if dns else ''
+    except Exception as e:
+        log(f'tailscale not ready: {e}'); return ''
+
+async def states(plugs):
+    st = []
+    for n, h in plugs.items():
+        try: st.append({'name': n, 'on': bool((await h.get_device_info()).device_on)})
+        except Exception as e: st.append({'name': n, 'on': False, 'error': str(e)[:60]})
+    return st
+
+async def serve(client):
+    box = {'plugs': {}, 'why': ''}
+    async def ensure():
+        if not box['plugs']:
+            try:
+                box['plugs'] = await discover(client)
+                box['why'] = '' if box['plugs'] else '플러그를 못 찾음 (같은 와이파이인지 확인)'
+            except Exception as e:
+                box['why'] = f'Tapo 로그인/검색 실패: {str(e)[:80]}'; log(box['why'])
+    async def handle(reader, writer):
+        code, out = 200, {}
+        try:
+            head = (await asyncio.wait_for(reader.readuntil(b'\r\n\r\n'), 10)).decode('latin-1')
+            line = head.split('\r\n')[0]; path = line.split(' ')[1]
+            hdr = {k.strip().lower(): v.strip() for k, v in (h.split(':', 1) for h in head.split('\r\n')[1:] if ':' in h)}
+            n = int(hdr.get('content-length', 0) or 0)
+            body = json.loads((await reader.readexactly(n)).decode() or '{}') if n else {}
+            if hdr.get('x-token') != TOKEN:
+                code, out = 401, {'error': 'token'}
+            else:
+                await ensure()
+                plugs, note = box['plugs'], box['why'] or None
+                if path.startswith('/plug') and body.get('action') in ('on', 'off'):
+                    names = pick(plugs, body.get('target', 'all'))
+                    log(f'command: {body} -> {names}')
+                    if plugs and not names: note = f"'{body.get('target')}' 플러그를 찾지 못함"
+                    for nm in names:
+                        try: await (plugs[nm].on() if body['action'] == 'on' else plugs[nm].off())
+                        except Exception as e: note = f'{nm}: {str(e)[:60]}'; box['plugs'] = {}
+                out = {'plugs': await states(box['plugs']), 'note': note}
+        except Exception as e:
+            code, out = 500, {'error': str(e)[:120]}
+        data = json.dumps(out, ensure_ascii=False).encode()
+        writer.write(f'HTTP/1.1 {code} OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {len(data)}\r\nConnection: close\r\n\r\n'.encode() + data)
+        try: await writer.drain()
+        finally: writer.close()
+    await ensure()
+    srv = await asyncio.start_server(handle, '127.0.0.1', PORT)
+    log(f'listening on 127.0.0.1:{PORT}')
+    # Tell the server this laptop's address ONCE (one storage write), then retry every 30 min.
+    while True:
+        url = funnel_url()
+        if url:
+            try: call('/plug/hello', {'url': url}); log(f'server knows this laptop: {url}')
+            except Exception as e: log(f'hello failed: {e}')
+        await asyncio.sleep(1800 if url else 60)
+
+async def main_poll():  # old polling mode (only if config "mode": "poll")
     from tapo import ApiClient  # pip install tapo
     client = ApiClient(CFG['tapo_email'], CFG['tapo_password'])
     log(f'start: {SERVER}')
@@ -111,6 +178,12 @@ async def main():
             await asyncio.sleep(5)
         await asyncio.sleep(INTERVAL)
 
+async def main():
+    from tapo import ApiClient  # pip install tapo
+    client = ApiClient(CFG['tapo_email'], CFG['tapo_password'])
+    log(f'start (push mode): {SERVER}')
+    await serve(client)
+
 if __name__ == '__main__':
     import sys
     if '--check' in sys.argv:
@@ -121,4 +194,4 @@ if __name__ == '__main__':
         except Exception as e:
             print(f'서버 연결 실패: 인터넷/방화벽 ({e})')
         sys.exit()
-    asyncio.run(main())
+    asyncio.run(main_poll() if CFG.get('mode') == 'poll' else main())

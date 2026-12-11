@@ -58,13 +58,21 @@ async def main():
     from tapo import ApiClient  # pip install tapo
     client = ApiClient(CFG['tapo_email'], CFG['tapo_password'])
     log(f'start: {SERVER}')
-    plugs, last = {}, 0
+    plugs, last, tried, why = {}, 0, 0, ''
     while True:
         try:
-            if not plugs: plugs = await discover(client); last = 0
+            # Poll the server FIRST so the glasses always see the laptop as connected,
+            # even while the plugs are not found yet.
             cmd = call('/plug/next').get('cmd')
-            note = None
-            if cmd:
+            if not plugs and (cmd or time.time() - tried > 60):
+                tried = time.time()
+                try:
+                    plugs = await discover(client); why = '' if plugs else '플러그를 못 찾음 (같은 와이파이인지, Tapo 이메일/비밀번호 확인)'
+                except Exception as e:
+                    why = f'Tapo 로그인/검색 실패: {str(e)[:80]}'; log(why)
+                last = 0
+            note = why or None
+            if cmd and plugs:
                 names = pick(plugs, cmd.get('target', 'all'))
                 log(f'command: {cmd} -> {names}')
                 if not names: note = f"'{cmd.get('target')}' 플러그를 찾지 못함"
@@ -75,7 +83,7 @@ async def main():
         except Exception as e:
             log(f'error: {e}')
             plugs = {}
-            await asyncio.sleep(10)
+            await asyncio.sleep(5)
         await asyncio.sleep(INTERVAL)
 
 if __name__ == '__main__':

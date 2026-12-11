@@ -5,7 +5,7 @@ polls the glasses server every 2 s for a command ("TV 켜 줘", "다 꺼") and s
 then reports every plug's on/off state so "플러그 상태" works on the glasses.
 Settings: config.json next to this file (never commit it).
 """
-import asyncio, json, os, time, urllib.request
+import asyncio, json, os, time, urllib.request, urllib.error
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = json.load(open(os.path.join(HERE, 'config.json'), encoding='utf-8-sig'))
@@ -24,7 +24,7 @@ def log(m):
 def call(path, body=None):
     req = urllib.request.Request(f'{SERVER}{path}?token={TOKEN}', method='POST' if body is not None else 'GET',
                                  data=json.dumps(body, ensure_ascii=False).encode() if body is not None else None,
-                                 headers={'content-type': 'application/json'})
+                                 headers={'content-type': 'application/json', 'user-agent': 'Mozilla/5.0 PersonaLensTapo/1.0'})
     with urllib.request.urlopen(req, timeout=10) as r: return json.loads(r.read() or b'{}')
 
 def norm(s): return ''.join(str(s).lower().split())
@@ -87,4 +87,13 @@ async def main():
         await asyncio.sleep(INTERVAL)
 
 if __name__ == '__main__':
+    import sys
+    if '--check' in sys.argv:
+        try:
+            call('/plug/next'); print('서버 연결: OK (토큰 맞음)')
+        except urllib.error.HTTPError as e:
+            print('서버 연결 실패: 토큰이 틀림 (안경 Even AI에 넣은 토큰과 같은지 확인)' if e.code == 401 else f'서버 연결 실패: HTTP {e.code}')
+        except Exception as e:
+            print(f'서버 연결 실패: 인터넷/방화벽 ({e})')
+        sys.exit()
     asyncio.run(main())

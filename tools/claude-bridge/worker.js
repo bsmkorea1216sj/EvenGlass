@@ -344,7 +344,8 @@ export default {
         if (st0 || pm) {
           let act = 'status', target = 'all';
           if (pm) { const a = pm.slice(1).find(x => /^(켜|꺼|끄|on|off)$/i.test(x)); act = /켜|on/i.test(a) ? 'on' : 'off'; target = (pm.slice(1).find(x => x !== a) || 'all').trim(); }
-          if (/^(다|전부|모두|모든\s*(플러그|전원)?|all|everything)$/i.test(target)) target = 'all';
+          target = target.replace(/^(다시|또|한번\s*더)\s*/,'').replace(/\s*(다시|또)$/,'').trim();
+          if (/^(다|전부|모두|모든\s*(플러그|전원|장치|기기)?|전원|장치|기기|플러그|all|everything|)$/i.test(target)) target = 'all';
           let seen = 0; try { seen = Number(await env.KB.get('plugseen')) || 0; } catch {}
           let msg;
           if (act === 'status') { let stt = null; try { stt = await env.KB.get('plugstate', 'json'); } catch {}

@@ -83,8 +83,11 @@ PORT = int(CFG.get('port', 8765))
 
 def funnel_url():
     import subprocess
+    exe = 'tailscale'
+    for c in (r'C:\Program Files\Tailscale\tailscale.exe', r'C:\Program Files (x86)\Tailscale\tailscale.exe'):
+        if os.path.exists(c): exe = c
     try:
-        out = subprocess.run(['tailscale', 'status', '--json'], capture_output=True, text=True, timeout=10).stdout
+        out = subprocess.run([exe, 'status', '--json'], capture_output=True, text=True, timeout=10).stdout
         dns = json.loads(out)['Self']['DNSName'].rstrip('.')
         return f'https://{dns}' if dns else ''
     except Exception as e:

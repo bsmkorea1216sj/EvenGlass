@@ -31,5 +31,5 @@ try {
   Start-Process -FilePath $py -ArgumentList "`"$here\tapo_bridge.py`"" -WorkingDirectory $here -WindowStyle Hidden
   Write-Host '자동 실행 등록: 시작프로그램 폴더 (관리자 권한 없이)'
 }
-Start-Sleep 12; Get-Content (Join-Path $here 'tapo.log') -Tail 6 -ErrorAction SilentlyContinue
+Start-Sleep 25; Get-Content (Join-Path $here 'tapo.log') -Tail 8 -ErrorAction SilentlyContinue
 Write-Host '설치 끝. 위에 found: 플러그 이름들이 보이면 성공. 안경에서 "TV 켜 줘", "다 꺼", "플러그 상태"라고 말해 보세요.'

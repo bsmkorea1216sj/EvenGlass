@@ -29,15 +29,38 @@ def call(path, body=None):
 
 def norm(s): return ''.join(str(s).lower().split())
 
+def local_broadcasts():
+    import socket
+    out = []
+    try:
+        sk = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); sk.connect(('8.8.8.8', 80))
+        ip = sk.getsockname()[0]; sk.close()
+        out.append(ip.rsplit('.', 1)[0] + '.255')
+        log(f'laptop ip: {ip}')
+    except Exception as e:
+        log(f'ip check failed: {e}')
+    return out
+
 async def discover(client):
     plugs = {}
-    async for d in await client.discover_devices(BROADCAST, 5):
+    targets = [BROADCAST] + [b for b in local_broadcasts() if b != BROADCAST]
+    for bc in targets:
         try:
-            r = d.get(); h = getattr(r, 'handler', None); info = getattr(r, 'device_info', None)
-            if h is not None and hasattr(h, 'on') and info is not None:
-                plugs[info.nickname] = h
+            async for d in await client.discover_devices(bc, 6):
+                try:
+                    r = d.get(); h = getattr(r, 'handler', None); info = getattr(r, 'device_info', None)
+                    if h is not None and hasattr(h, 'on') and info is not None:
+                        plugs[info.nickname] = h
+                except Exception as e:
+                    log(f'discovery skip ({bc}): {e}')
         except Exception as e:
-            log(f'discovery skip: {e}')
+            log(f'discovery error ({bc}): {e}')
+        if plugs: break
+    for ip in CFG.get('plug_ips', []):  # optional fixed IPs from the Tapo app
+        try:
+            h = await client.p100(ip); info = await h.get_device_info(); plugs[info.nickname] = h
+        except Exception as e:
+            log(f'ip {ip} failed: {e}')
     log('found: ' + ', '.join(plugs) if plugs else 'found: none (same Wi-Fi? Tapo email/password?)')
     return plugs
 

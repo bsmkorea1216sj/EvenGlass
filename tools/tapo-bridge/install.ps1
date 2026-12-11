@@ -5,7 +5,9 @@ if (-not (Get-Command python -ErrorAction SilentlyContinue)) { winget install -e
 python -m pip install --upgrade tapo
 $cfg = Join-Path $here 'config.json'
 Get-ScheduledTask -TaskName 'PersonaLens Tapo Bridge' -ErrorAction SilentlyContinue | Stop-ScheduledTask -ErrorAction SilentlyContinue
-if ($true) {  # always ask again so a wrong email/password can be fixed by re-running
+$ask = $true
+if (Test-Path $cfg) { $a = Read-Host '이미 입력한 정보가 있어요. 다시 입력하려면 y, 그대로 쓰려면 그냥 엔터'; if ($a -ne 'y') { $ask = $false } }
+if ($ask) {
   $tok  = Read-Host '안경 토큰(G2 토큰)'
   $mail = Read-Host 'Tapo 앱 로그인 이메일'
   $pwS  = Read-Host 'Tapo 앱 비밀번호' -AsSecureString
@@ -14,9 +16,19 @@ if ($true) {  # always ask again so a wrong email/password can be fixed by re-ru
 }
 $py = (Get-Command pythonw -ErrorAction SilentlyContinue).Source; if (-not $py) { $py = (Get-Command python).Source }
 $act = New-ScheduledTaskAction -Execute $py -Argument "`"$here\tapo_bridge.py`"" -WorkingDirectory $here
-$trg = New-ScheduledTaskTrigger -AtLogOn
+$trg = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
 $set = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -RestartCount 99 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero)
-Register-ScheduledTask -TaskName 'PersonaLens Tapo Bridge' -Action $act -Trigger $trg -Settings $set -Force | Out-Null
-Start-ScheduledTask -TaskName 'PersonaLens Tapo Bridge'
+$prn = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Limited
+try {
+  Register-ScheduledTask -TaskName 'PersonaLens Tapo Bridge' -Action $act -Trigger $trg -Settings $set -Principal $prn -Force -ErrorAction Stop | Out-Null
+  Start-ScheduledTask -TaskName 'PersonaLens Tapo Bridge' -ErrorAction Stop
+  Write-Host '자동 실행 등록: 작업 스케줄러'
+} catch {
+  # No admin rights needed: use the Startup folder instead.
+  $startup = [Environment]::GetFolderPath('Startup')
+  "@start `"`" `"$py`" `"$here\tapo_bridge.py`"" | Set-Content -Path (Join-Path $startup 'PersonaLensTapo.cmd') -Encoding Default
+  Start-Process -FilePath $py -ArgumentList "`"$here\tapo_bridge.py`"" -WorkingDirectory $here -WindowStyle Hidden
+  Write-Host '자동 실행 등록: 시작프로그램 폴더 (관리자 권한 없이)'
+}
 Start-Sleep 8; Get-Content (Join-Path $here 'tapo.log') -Tail 5 -ErrorAction SilentlyContinue
 Write-Host '설치 끝. 위에 found: 플러그 이름들이 보이면 성공. 안경에서 "TV 켜 줘", "다 꺼", "플러그 상태"라고 말해 보세요.'

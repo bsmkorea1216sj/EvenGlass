@@ -301,7 +301,8 @@ export default {
       if (url.pathname.endsWith('/plug/next')) {
         let c = null; try { c = await env.KB.get('plugcmd', 'json'); } catch {}
         if (c) { try { await env.KB.delete('plugcmd'); } catch {} }
-        try { await env.KB.put('plugseen', String(Date.now()), { expirationTtl: 600 }); } catch {}
+        // KV free plan = 1,000 writes/day: refresh the "laptop alive" stamp only every 4 min, not every poll.
+        try { const ps = Number(await env.KB.get('plugseen')) || 0; if (Date.now() - ps > 240000) await env.KB.put('plugseen', String(Date.now()), { expirationTtl: 900 }); } catch {}
         return json({ cmd: c });
       }
       let r = {}; try { r = await req.json(); } catch {}
@@ -352,7 +353,7 @@ export default {
             msg = stt && stt.plugs ? '[플러그]\n' + stt.plugs.map(p => p.name + ' ' + (p.on ? '켜짐' : '꺼짐')).join('\n') : '[플러그] 상태 정보 없음'; }
           else { try { await env.KB.put('plugcmd', JSON.stringify({ id: Date.now(), action: act, target }), { expirationTtl: 120 }); } catch {}
             msg = '[플러그] ' + (target === 'all' ? '전부' : target) + (act === 'on' ? ' 켜는 중…' : ' 끄는 중…'); }
-          if (Date.now() - seen > 60000) msg += '\n(집 노트북 연결 안 됨)';
+          if (Date.now() - seen > 420000) msg += '\n(집 노트북 연결 안 됨)';
           last.ok = true; last.via = 'plug';
           const pid = 'chatcmpl-p' + Date.now();
           return body.stream ? sse(pid, 'plug', msg) : json({ id: pid, object: 'chat.completion', created: Math.floor(Date.now() / 1000), model: 'plug', choices: [{ index: 0, message: { role: 'assistant', content: msg }, finish_reason: 'stop' }], usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 } });

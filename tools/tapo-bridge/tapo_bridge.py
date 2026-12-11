@@ -11,7 +11,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = json.load(open(os.path.join(HERE, 'config.json'), encoding='utf-8-sig'))
 SERVER = CFG.get('server', 'https://personalens-claude.bsmkorea1216.workers.dev').rstrip('/')
 TOKEN = CFG['g2_token']
-INTERVAL = float(CFG.get('interval_sec', 2))
+INTERVAL = max(3.0, float(CFG.get('interval_sec', 3)))
 BROADCAST = CFG.get('broadcast', '255.255.255.255')
 LOG = os.path.join(HERE, 'tapo.log')
 ALIAS = {'fan': '선풍기', 'kitchen': '부엌', 'table': '식탁', 'desk': '책상', 'vacuum': '청소기', 'tv': 'tv', '티비': 'tv', '텔레비전': 'tv'}
@@ -81,12 +81,14 @@ async def main():
     from tapo import ApiClient  # pip install tapo
     client = ApiClient(CFG['tapo_email'], CFG['tapo_password'])
     log(f'start: {SERVER}')
-    plugs, last, tried, why = {}, 0, 0, ''
+    plugs, last, tried, why, seen_id = {}, 0, 0, '', None
     while True:
         try:
             # Poll the server FIRST so the glasses always see the laptop as connected,
             # even while the plugs are not found yet.
             cmd = call('/plug/next').get('cmd')
+            if cmd and cmd.get('id') == seen_id: cmd = None  # same command seen again (KV delay)
+            if cmd: seen_id = cmd.get('id')
             if not plugs and (cmd or time.time() - tried > 60):
                 tried = time.time()
                 try:
@@ -101,7 +103,7 @@ async def main():
                 if not names: note = f"'{cmd.get('target')}' 플러그를 찾지 못함"
                 for n in names:
                     await (plugs[n].on() if cmd.get('action') == 'on' else plugs[n].off())
-            if cmd or time.time() - last > 300:
+            if cmd or time.time() - last > 1800:
                 await report(plugs, note); last = time.time()
         except Exception as e:
             log(f'error: {e}')
